@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.RomMissingDialog"
+        Title="ROM files missing"
+        Width="470" Height="210"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <StackPanel Margin="16" Spacing="10">
+    <TextBlock Text="No ROM files found." FontWeight="Bold" FontSize="14" />
+    <TextBlock Text="The first step is to configure the ROM image paths:" TextWrapping="Wrap" />
+    <TextBlock Text="Atari → ROM images..." FontWeight="Bold" />
+    <TextBlock Text="Start and Reset stay disabled until the required OS ROM file exists."
+               TextWrapping="Wrap" Foreground="Gray" FontSize="11" />
+    <Button Content="OK" Click="OnOkClick" HorizontalAlignment="Right" />
+  </StackPanel>
+</Window>

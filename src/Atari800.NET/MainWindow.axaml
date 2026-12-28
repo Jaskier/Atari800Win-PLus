@@ -57,8 +57,6 @@
         <MenuItem Header="_Sound..." Click="OnSoundDialogClick" InputGesture="Alt+S" />
         <MenuItem Header="_Joystick..." Click="OnJoystickDialogClick" InputGesture="Alt+J" />
         <MenuItem Header="_Keyboard..." Click="OnKeyboardDialogClick" InputGesture="Alt+K" />
-        <Separator />
-        <MenuItem Header="_Settings..." Click="OnSettingsClick" InputGesture="Ctrl+," />
       </MenuItem>
       <MenuItem Header="_Help">
         <MenuItem Header="_About" Click="OnAboutClick" />
@@ -71,9 +69,13 @@
       <Button x:Name="StartButton" Click="OnStartClick" Content="Start" />
       <Button x:Name="StopButton" Click="OnStopClick" Content="Stop" IsEnabled="False" />
       <Button x:Name="ResetButton" Click="OnResetClick" Content="Reset" IsEnabled="False" />
-      <Separator Width="1" Margin="4,0" />
-      <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="Not started" />
     </StackPanel>
+
+    <!-- Status bar -->
+    <Border DockPanel.Dock="Bottom" Padding="8,4"
+            BorderBrush="#33FFFFFF" BorderThickness="0,1,0,0">
+      <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="Not started" />
+    </Border>
 
     <!-- Screen -->
     <Border Background="Black" Padding="4">

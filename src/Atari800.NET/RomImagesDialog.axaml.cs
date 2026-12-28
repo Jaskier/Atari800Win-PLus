@@ -44,7 +44,7 @@ public partial class RomImagesDialog : Window
     {
         for (int kind = 0; kind < _paths.Length; kind++)
             A800Native.a800_set_rom_path(kind, _paths[kind].Text.Trim());
-        _owner.StatusText.Text = "ROM paths saved — press Reset to apply";
+        _owner.RefreshRomAvailability();
         Close();
     }
 }

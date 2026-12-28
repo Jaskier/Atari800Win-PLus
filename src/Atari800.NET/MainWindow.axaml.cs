@@ -92,9 +92,19 @@ public partial class MainWindow : Window
             fs.Write(rgb);
         }
 
-        StartButton.IsEnabled = true;
-        ResetButton.IsEnabled = true;
-        StatusText.Text = $"Ready — {_width}x{_height} @ {romDir}";
+        if (RomsAvailable())
+        {
+            StartButton.IsEnabled = true;
+            ResetButton.IsEnabled = true;
+            StatusText.Text = $"Ready — {_width}x{_height} @ {romDir}";
+        }
+        else
+        {
+            StartButton.IsEnabled = false;
+            ResetButton.IsEnabled = false;
+            StatusText.Text = "ROM files missing — configure paths via Atari → ROM images...";
+            new RomMissingDialog(this).Show();
+        }
     }
 
     private void OnStartClick(object? sender, RoutedEventArgs e)
@@ -173,6 +183,30 @@ public partial class MainWindow : Window
             item.IsChecked = (item.Tag as string) == memory.ToString();
     }
 
+    /// <summary>True when the OS ROM file for the current machine exists on disk.
+    /// BASIC is optional in the core (MEMORY_have_basic flag, "none" allowed),
+    /// so only the machine's OS ROM is required to run.</summary>
+    private bool RomsAvailable()
+    {
+        int machine = A800Native.a800_get_machine_type();
+        int osKind = machine switch { 0 => 0, 1 => 1, 3 => 3, _ => 2 };
+        string os = A800Native.a800_get_rom_path(osKind) ?? "";
+        return os.Length > 0 && File.Exists(os);
+    }
+
+    /// <summary>Re-checks ROM availability after the user edits paths in the
+    /// ROM images dialog and enables/disables Start + Reset accordingly.</summary>
+    internal void RefreshRomAvailability()
+    {
+        if (!_initialized) return;
+        bool ok = RomsAvailable();
+        StartButton.IsEnabled = ok;
+        ResetButton.IsEnabled = ok;
+        StatusText.Text = ok
+            ? "ROM paths OK — press Reset to apply"
+            : "ROM file still missing — check the paths in Atari → ROM images...";
+    }
+
     private void OnResetColoursClick(object? sender, RoutedEventArgs e)
     {
         if (!_initialized) return;
@@ -182,13 +216,6 @@ public partial class MainWindow : Window
 
     private void OnAboutClick(object? sender, RoutedEventArgs e)
         => StatusText.Text = "Atari800 .NET — Avalonia front-end for the Atari800 C core";
-
-    private void OnSettingsClick(object? sender, RoutedEventArgs e)
-    {
-        // Non-modal so the user can watch the effect live on the emulator.
-        var win = new SettingsWindow();
-        win.Show();
-    }
 
     private void OnDisplayDialogClick(object? sender, RoutedEventArgs e)
         => new DisplayDialog(this).Show();
