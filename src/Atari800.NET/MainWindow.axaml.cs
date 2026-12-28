@@ -202,6 +202,9 @@ public partial class MainWindow : Window
     private void OnKeyboardDialogClick(object? sender, RoutedEventArgs e)
         => new KeyboardDialog().Show();
 
+    private void OnRomImagesClick(object? sender, RoutedEventArgs e)
+        => new RomImagesDialog(this).Show();
+
     // ---- live screen controls driven by DisplayDialog ---------------------
 
     /// <summary>Applies a screen stretch mode chosen in the Display dialog.</summary>

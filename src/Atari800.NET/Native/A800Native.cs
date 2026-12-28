@@ -54,6 +54,20 @@ internal static partial class A800Native
     [DllImport(Lib)]
     internal static extern void a800_set_rom_path(int kind, [MarshalAs(UnmanagedType.LPStr)] string path);
 
+    /// <summary>Current path of one ROM / BASIC slot ("" if unset).</summary>
+    /// <remarks>Raw-pointer DllImport + manual marshal ON PURPOSE: on this machine's
+    /// .NET 11.0.0 runtime an LPStr string-returning P/Invoke kills the process
+    /// silently (exit 127, no exception, no WER event) — verified with a minimal
+    /// repro app. Do not "simplify" back to `extern string a800_get_rom_path(...)`.</remarks>
+    [DllImport(Lib, EntryPoint = "a800_get_rom_path")]
+    internal static extern IntPtr a800_get_rom_path_ptr(int kind);
+
+    internal static string a800_get_rom_path(int kind)
+    {
+        var p = a800_get_rom_path_ptr(kind);
+        return p == IntPtr.Zero ? "" : Marshal.PtrToStringAnsi(p) ?? "";
+    }
+
     [DllImport(Lib)]
     internal static extern void a800_set_machine_type(int machineType);
 

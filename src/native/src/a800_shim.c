@@ -399,6 +399,18 @@ void a800_set_rom_path(int kind, const char *path)
     dst[FILENAME_MAX - 1] = '\0';
 }
 
+const char *a800_get_rom_path(int kind)
+{
+    switch (kind) {
+        case A800_ROM_OSA:   return CFG_osa_filename;
+        case A800_ROM_OSB:   return CFG_osb_filename;
+        case A800_ROM_XLXE:  return CFG_xlxe_filename;
+        case A800_ROM_5200:  return CFG_5200_filename;
+        case A800_ROM_BASIC: return CFG_basic_filename;
+        default:             return "";
+    }
+}
+
 int a800_start(bool coldstart)
 {
     int argc = 1;

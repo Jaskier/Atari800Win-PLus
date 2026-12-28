@@ -48,6 +48,7 @@
           <MenuItem Header="576 KB" Click="OnMemorySizeClick" Tag="576" ToggleType="CheckBox" />
           <MenuItem Header="1088 KB" Click="OnMemorySizeClick" Tag="1088" ToggleType="CheckBox" />
         </MenuItem>
+        <MenuItem Header="ROM images..." Click="OnRomImagesClick" />
       </MenuItem>
       <MenuItem Header="_Options">
         <MenuItem Header="_Reset Colours" Click="OnResetColoursClick" />

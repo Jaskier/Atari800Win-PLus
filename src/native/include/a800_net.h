@@ -89,6 +89,9 @@ A800_API void a800_key(int key, bool down);
 /* Set the path of one OS ROM / BASIC image. Call before a800_start.
    path=NULL or "" clears it. These map onto the core CFG_*_filename. */
 A800_API void a800_set_rom_path(int kind, const char *path);
+/* Returns the current path of one ROM / BASIC slot ("" if unset). The pointer
+   stays valid until the next a800_set_rom_path / a800_init call. */
+A800_API const char *a800_get_rom_path(int kind);
 
 /* ---- machine config -------------------------------------------------- */
 /* machine_type: 0=OSA (400/800), 1=OSB (800), 2=XL/XE, 3=5200
