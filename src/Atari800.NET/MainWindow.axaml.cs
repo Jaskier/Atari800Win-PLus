@@ -241,7 +241,47 @@ public partial class MainWindow : Window
         => _ = MountFileAsync("Open Cartridge", new[] { "*.bin", "*.rom", "*.a52", "*.car", "*.atx" }, reboot: false, diskno: 0);
 
     private void OnOpenDiskClick(object? sender, RoutedEventArgs e)
-        => _ = MountFileAsync("Open Disk", new[] { "*.atr", "*.xfd", "*.dcm", "*.atr.gz", "*.xfd.gz" }, reboot: false, diskno: 0);
+        => _ = MountDiskAsync();
+
+    // The mount must come after the core's last Atari800_Initialise: every a800_start
+    // re-runs it, and SIO_Initialise sets all drives to SIO_OFF (which SIO_Handler
+    // ignores), so a disk mounted earlier would be invisible. Hence: fresh init →
+    // mount on D1: → cold start, and the disk image boots right away.
+    // shortcut: no hot-swap while running; add a mount-only path if ever needed.
+    private async Task MountDiskAsync()
+    {
+        if (!_initialized)
+        {
+            StatusText.Text = "Initialise the machine first";
+            return;
+        }
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Open Disk",
+            AllowMultiple = false,
+            FileTypeFilter = new[] { new FilePickerFileType("Open Disk") { Patterns = new[] { "*.atr", "*.xfd", "*.dcm", "*.atr.gz", "*.xfd.gz" } } }
+        });
+        if (files.Count == 0) return;
+        var path = files[0].Path.LocalPath;
+
+        StopFrameLoop();
+        if (A800Native.a800_start(coldstart: false) != 0)
+        {
+            StartFrameLoop();
+            StatusText.Text = "a800_start failed";
+            return;
+        }
+        int result = A800Native.a800_open_file(path, reboot: true, diskno: 1, false);
+        StartFrameLoop();
+
+        StartButton.IsEnabled = false;
+        StopButton.IsEnabled = true;
+        StatusText.Text = result > 0
+            ? $"Mounted {Path.GetFileName(path)} on D1: — cold started"
+            : $"Failed to mount {Path.GetFileName(path)}";
+    }
 
     private async void OnSaveStateClick(object? sender, RoutedEventArgs e)
     {
