@@ -1,0 +1,663 @@
+/****************************************************************************
+File    : a800_shim.c
+@(#) #IS# Cross-platform platform layer for the Atari800Win PLus C core.
+@(#) #LM# 2026-12-28
+@(#) #NOTE# The upstream core (Atari800/src) was written against the Windows
+         platform layer in Sources/Core (*_win.c, registry.c, timing.c) and
+         the GUI control hooks in Sources/*.cpp. None of those compile
+         cross-platform. This file supplies, in plain C, every symbol the core
+         references but that the Windows build provides elsewhere:
+           - the g_* platform control structs (g_Screen/g_Input/g_Misc/g_Sound)
+           - the CFG_* ROM-path config + CFG_MatchTextParameter
+           - the GUI control hooks (InitialiseMachine/HandleResetEvent/
+             SelectCartType/Timer_Start)
+           - monitor console + registry stubs
+           - the PLATFORM_* abstraction (Atari800/src/platform.h)
+         plus the a800_* C API (a800_net.h) that the .NET/Avalonia GUI drives.
+         Audio, display and input are intentionally minimal here: this file
+         proves boot + video + the frame loop. miniaudio and real input wiring
+         land next. See native/NOTES.md.
+****************************************************************************/
+
+#include "a800_types.h"   /* config.h + portable base types (windows.h on _WIN32) */
+#include "a800_net.h"     /* the C API this file implements */
+
+/* Core umbrella: platform.h + every Atari800/src header (Atari800_*, CARTRIDGE_*,
+   Colours_*, Screen_atari, the per-frame functions, memory/CPU/GTIA/... state). */
+#include "atari800.h"
+
+/* Platform control-struct definitions + extern decls for the g_* globals the
+   core reaches into. Patched to be portable (no D3D / no live Windows deps). */
+#include "globals.h"      /* g_nTestVal, g_ulAtariState, ATARI_* state flags */
+#include "display_win.h"  /* struct ScreenCtrl_t, g_Screen */
+#include "input_win.h"    /* struct InputCtrl_t,  g_Input  */
+#include "input.h"        /* INPUT_key_code / INPUT_key_shift / INPUT_key_consol */
+#include "akey.h"         /* AKEY_* key codes */
+#include "misc_win.h"     /* struct MiscCtrl_t,   g_Misc, Misc_* decls       */
+#include "sound_win.h"    /* struct SoundCtrl_t,  g_Sound  */
+#include "cfg.h"          /* CFG_*_filename decls + CFG_MatchTextParameter   */
+
+#include <string.h>
+#include "miniaudio.h"    /* audio playback device (third_party/) */
+#include <stdio.h>   /* temporary debug prints — remove once the boot crash is fixed */
+#include <stdio.h>
+
+/* =========================================================================
+   Platform control globals.
+   The structs are defined by the patched *_win.h headers; here we provide the
+   storage. Zero-initialised is the correct boot state (the core's own init
+   populates the fields it needs). g_ulAtariState starts UNINITIALIZED, exactly
+   as Atari800_Initialise sets it.
+   ========================================================================= */
+struct ScreenCtrl_t g_Screen;
+struct InputCtrl_t  g_Input;
+struct MiscCtrl_t   g_Misc;
+struct SoundCtrl_t  g_Sound;
+int                 g_nTestVal     = 0;
+ULONG               g_ulAtariState = ATARI_UNINITIALIZED;
+
+/* =========================================================================
+   ROM / BASIC image paths (CFG_*). The Windows build fills these from the
+   registry; the .NET GUI fills them via a800_set_rom_path(). Empty string means
+   "not set" (Util_filenamenotset semantics downstream).
+   ========================================================================= */
+char CFG_osa_filename[FILENAME_MAX];
+char CFG_osb_filename[FILENAME_MAX];
+char CFG_xlxe_filename[FILENAME_MAX];
+char CFG_5200_filename[FILENAME_MAX];
+char CFG_basic_filename[FILENAME_MAX];
+
+/* Case-insensitive search of `param` within cfg_strings; returns the matching
+   index or -1. Mirrors the config-helper semantics the core relies on. */
+int CFG_MatchTextParameter(char const *param, char const * const cfg_strings[],
+                           int cfg_strings_size)
+{
+    int i;
+    if (param == NULL || cfg_strings == NULL)
+        return -1;
+    for (i = 0; i < cfg_strings_size; ++i) {
+        if (cfg_strings[i] != NULL &&
+            Util_stricmp(cfg_strings[i], param) == 0)
+            return i;
+    }
+    return -1;
+}
+
+/* =========================================================================
+   GUI control hooks the core calls during load / reset / start.
+   ========================================================================= */
+
+/* Loads the selected OS ROM / BASIC (Atari800_InitialiseMachine) and reports
+   failure the way the Windows InitialiseMachine did (minus the Windows UI and
+   the R: device / registry-drive bits, which are Windows-only). */
+BOOL InitialiseMachine(void)
+{
+    if (!Atari800_InitialiseMachine()) {
+        g_ulAtariState |= ATARI_LOAD_FAILED;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+/* The Windows version only cleared the optional snapshot / binary-load file
+   paths (GUI niceties) and poked the cheat / Kaillera servers. Nothing here
+   uses those, so a reset needs no extra work. */
+void HandleResetEvent(void)
+{
+}
+
+/* Cartridge auto-detection. The Windows build pops a dialog; headless we just
+   report "no cartridge" until cart loading grows real size-based detection. */
+int SelectCartType(int nCartSize)
+{
+    (void)nCartSize;
+    return CARTRIDGE_NONE;
+}
+
+/* The Windows build armed a VBI/rollover timer here. The Avalonia render loop
+   paces a800_step(), so the shim owns throttling and this hook is a no-op. */
+void Timer_Start(BOOL bCheckRollover)
+{
+    (void)bCheckRollover;
+}
+
+/* =========================================================================
+   Monitor console + registry stubs (referenced by the core, unused headless).
+   ========================================================================= */
+BOOL Misc_AllocMonitorConsole(FILE **monitor_in, FILE **monitor_out)
+{
+    (void)monitor_in; (void)monitor_out;
+    return FALSE; /* no monitor console in the .NET build */
+}
+
+void Misc_FreeMonitorConsole(FILE *monitor_in, FILE *monitor_out)
+{
+    (void)monitor_in; (void)monitor_out;
+}
+
+BOOL Misc_ExecutePrintCmd(LPSTR command)
+{
+    (void)command;
+    return FALSE;
+}
+
+void Misc_PrintTime(void)
+{
+    /* Windows wrote a timestamp to the log window; nothing to do headless. */
+}
+
+void WriteAtari800Registry(void)
+{
+    /* Registry persistence is replaced by the .NET config layer. */
+}
+
+/* =========================================================================
+   PLATFORM_* abstraction (Atari800/src/platform.h).
+   ========================================================================= */
+int PLATFORM_Initialise(int *argc, char *argv[])
+{
+    (void)argc; (void)argv;
+    /* Must return TRUE: the core's Atari800_Initialise runs a short-circuit
+       || chain (atari.c) and a FALSE here skips Screen_Initialise, leaving
+       Screen_atari NULL and crashing ANTIC_Frame on the first rendered frame. */
+    return 1;
+}
+
+int PLATFORM_Exit(int run_monitor)
+{
+    (void)run_monitor;
+    return 0;
+}
+
+int PLATFORM_PORT(int port)
+{
+    (void)port;
+    return 0;
+}
+
+int PLATFORM_TRIG(int trig)
+{
+    (void)trig;
+    return 0;
+}
+
+void PLATFORM_PaletteUpdate(void)
+{
+    /* The framebuffer conversion reads Colours_table live every frame, so a
+       palette change is picked up automatically; nothing to push. */
+}
+
+/* =========================================================================
+   Framebuffer + bridge state.
+   ========================================================================= */
+static uint8_t         g_framebuffer[A800_FB_WIDTH * A800_FB_HEIGHT * 4]; /* BGRA */
+static bool            g_ready      = false;   /* a800_init done */
+static bool            g_started    = false;   /* machine initialised + ROM loaded */
+static unsigned long long g_frames  = 0;
+static int            g_key_code   = AKEY_NONE;  /* injected key (AKEY_*), applied to INPUT_key_code each frame */
+
+/* Convert the core's 384x240 one-byte-per-pixel palette-index buffer
+   (Screen_atari, first 336 columns visible) into a 336x240 BGRA framebuffer
+   using the live Colours_table palette. This is the same mapping
+   Screen_SavePCX uses, so what you see matches a correct Atari800 render. */
+static void a800_update_framebuffer(void)
+{
+    const uint8_t *src;
+    int x, y;
+
+    if (Screen_atari == NULL)
+        return;
+
+    src = (const uint8_t *)Screen_atari;
+    for (y = 0; y < A800_FB_HEIGHT; ++y) {
+        /* Screen_atari is stored TOP-DOWN — the core's own screenshot code
+           writes it row-by-row in memory order (Screen_SavePNG/PCX in
+           screen.c) — and the visible 336 columns start after the
+           ATARI_HORZ_CLIP left margin, so copy straight + skip the margin.
+           (An earlier version flipped rows here, claiming a bottom-up
+           layout; that made the whole picture upside-down.) */
+        const uint8_t *row = src + (size_t)y * Screen_WIDTH + ATARI_HORZ_CLIP;
+        uint8_t *dst = g_framebuffer + (size_t)y * (A800_FB_WIDTH * 4);
+        for (x = 0; x < A800_FB_WIDTH; ++x) {
+            int idx = row[x];
+            dst[x * 4 + 0] = (uint8_t)Colours_GetB(idx);
+            dst[x * 4 + 1] = (uint8_t)Colours_GetG(idx);
+            dst[x * 4 + 2] = (uint8_t)Colours_GetR(idx);
+            dst[x * 4 + 3] = 0xFF;
+        }
+    }
+}
+
+/* =========================================================================
+   Audio (miniaudio). The core synthesises POKEY into MZPOKEYSND_process_buffer
+   via POKEY_Frame(); MZPOKEYSND_UpdateProcessBuffer() finalises the frame (and
+   folds in the VOTRAX voice) and returns the sample count. We drain those
+   samples into a small s16 ring buffer that a miniaudio playback callback
+   reads from. miniaudio v0.11.26 ships no ma_ring_buffer, so the ring is
+   hand-rolled (power-of-two capacity -> cheap mask). Audio is best-effort: a
+   failed device init just leaves the emulator silent.
+   ========================================================================= */
+
+#define A800_AUDIO_RATE     44100
+#define A800_AUDIO_CAP      65536            /* power of two -> mask 0xFFFF */
+#define A800_AUDIO_CAP_MASK (A800_AUDIO_CAP - 1)
+
+static int16_t   g_audio_buf[A800_AUDIO_CAP];
+static uint32_t  g_audio_wr, g_audio_rd;
+static ma_device g_audio_dev;
+static bool      g_audio_ready = false;
+
+/* Sound settings (shim-level; the portable core only reads g_Sound.nDigitized). */
+static bool      g_sound_enabled = true;
+static bool      g_sound_muted   = false;
+static int       g_sound_volume  = 100;   /* percent gain, 0-100 */
+static int       g_sound_rate    = A800_AUDIO_RATE;
+static bool      g_sound_stereo  = false; /* emulate two Pokeys (5200-style) */
+
+static void a800_audio_callback(ma_device *pDevice, void *pOutput,
+                                const void *pInput, ma_uint32 frameCount)
+{
+    (void)pDevice; (void)pInput;
+    int16_t *out = (int16_t *)pOutput;
+    const int ch = g_sound_stereo ? 2 : 1;
+    const bool live = g_sound_enabled && !g_sound_muted;
+    for (ma_uint32 i = 0; i < frameCount; ++i) {
+        for (int c = 0; c < ch; ++c) {
+            int16_t s = 0;
+            if (g_audio_rd != g_audio_wr) {
+                s = g_audio_buf[g_audio_rd & A800_AUDIO_CAP_MASK];
+                ++g_audio_rd;               /* always consume: muted = discard */
+                if (g_sound_volume < 100)
+                    s = (int16_t)((int)s * g_sound_volume / 100);
+            }
+            out[i * ch + c] = live ? s : 0; /* underrun / muted -> silence */
+        }
+    }
+}
+
+/* Configure POKEY synthesis + start the playback device. Returns true on
+ * success; false just means "no audio" (the emulator still runs). */
+static bool a800_audio_device_start(int rate, bool stereo)
+{
+    /* MZPOKEYSND_Init returns 0 on OK (mzpokeysnd.c); there is no POKEYSND_OK
+     * constant in the upstream tree, and sound_win.c does not check either. */
+    if (POKEYSND_Init(POKEYSND_FREQ_17_EXACT, rate, stereo ? 2 : 1,
+                      POKEYSND_BIT16, TRUE) != 0) {
+        fprintf(stderr, "[a800] POKEYSND_Init failed\n");
+        return false;
+    }
+    g_audio_wr = g_audio_rd = 0;
+
+    ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
+    cfg.playback.format   = ma_format_s16;
+    cfg.playback.channels = stereo ? 2 : 1;
+    cfg.sampleRate        = rate;
+    cfg.dataCallback      = a800_audio_callback;
+    if (ma_device_init(NULL, &cfg, &g_audio_dev) != MA_SUCCESS) {
+        fprintf(stderr, "[a800] ma_device_init failed (no audio device?)\n");
+        return false;
+    }
+    if (ma_device_start(&g_audio_dev) != MA_SUCCESS) {
+        fprintf(stderr, "[a800] ma_device_start failed\n");
+        ma_device_uninit(&g_audio_dev);
+        return false;
+    }
+    g_audio_ready = true;
+    return true;
+}
+
+static bool a800_audio_init(void)
+{
+    return a800_audio_device_start(g_sound_rate, g_sound_stereo);
+}
+
+/* Re-create the device after a rate/stereo change. No-op if audio never
+ * started (the settings then apply on the next a800_start). */
+static void a800_audio_reinit(void)
+{
+    if (!g_audio_ready) return;
+    ma_device_uninit(&g_audio_dev);
+    g_audio_ready = false;
+    a800_audio_device_start(g_sound_rate, g_sound_stereo);
+}
+
+static void a800_audio_shutdown(void)
+{
+    if (!g_audio_ready) return;
+    ma_device_uninit(&g_audio_dev);
+    g_audio_ready = false;
+}
+
+/* After each POKEY_Frame(): copy the freshly synthesised samples into the ring.
+   The core maps its idle signal (0) to a ~75%-full-scale pedestal (-24449), so
+   strip the DC on the way out: silence must be silence, and the stream-start
+   transition must not pop. One-pole estimator, ~0.7 Hz corner — inaudible, all
+   real audio passes untouched. Seeded with the first sample so the ramp-up
+   itself doesn't thump. */
+static float g_audio_dc = 0.0f;
+static bool  g_audio_dc_init = false;
+static void a800_audio_pump(void)
+{
+    if (!g_audio_ready) return;
+    int samples = MZPOKEYSND_UpdateProcessBuffer();
+    if (samples <= 0) return;
+    const int16_t *src = (const int16_t *)MZPOKEYSND_process_buffer;
+    for (int i = 0; i < samples; ++i) {
+        if (!g_audio_dc_init) { g_audio_dc = src[0]; g_audio_dc_init = true; }
+        g_audio_dc += (src[i] - g_audio_dc) * (1.0f / 1024.0f);
+        g_audio_buf[g_audio_wr & A800_AUDIO_CAP_MASK] = (int16_t)(src[i] - g_audio_dc);
+        ++g_audio_wr;
+    }
+}
+
+/* =========================================================================
+   a800_* C API
+   ========================================================================= */
+
+int a800_init(const char *rom_dir, const char *state_dir)
+{
+    (void)state_dir; /* reserved for save-state / NVRAM paths */
+
+    /* Start from a clean config. */
+    CFG_osa_filename[0]  = '\0';
+    CFG_osb_filename[0]  = '\0';
+    CFG_xlxe_filename[0] = '\0';
+    CFG_5200_filename[0] = '\0';
+    CFG_basic_filename[0] = '\0';
+
+    /* Sound defaults (the original Win+ registry defaults). */
+    g_Sound.nDigitized = 1;
+
+    if (rom_dir != NULL && rom_dir[0] != '\0') {
+        /* Convenience: point the XL/XE OS + BASIC at the usual names inside
+           rom_dir. The GUI overrides these with a800_set_rom_path(). */
+        char path[FILENAME_MAX];
+        /* '/' works on both Windows (Win32 normalises it) and POSIX. */
+        snprintf(path, sizeof(path), "%s/atarixl.rom", rom_dir);
+        strncpy(CFG_xlxe_filename, path, FILENAME_MAX - 1);
+        snprintf(path, sizeof(path), "%s/ataribas.rom", rom_dir);
+        strncpy(CFG_basic_filename, path, FILENAME_MAX - 1);
+    }
+
+    g_ready = true;
+    return 0;
+}
+
+void a800_set_rom_path(int kind, const char *path)
+{
+    char *dst = NULL;
+    switch (kind) {
+        case A800_ROM_OSA:   dst = CFG_osa_filename;  break;
+        case A800_ROM_OSB:   dst = CFG_osb_filename;  break;
+        case A800_ROM_XLXE:  dst = CFG_xlxe_filename; break;
+        case A800_ROM_5200:  dst = CFG_5200_filename; break;
+        case A800_ROM_BASIC: dst = CFG_basic_filename; break;
+        default: return;
+    }
+    if (path == NULL) path = "";
+    strncpy(dst, path, FILENAME_MAX - 1);
+    dst[FILENAME_MAX - 1] = '\0';
+}
+
+int a800_start(bool coldstart)
+{
+    int argc = 1;
+    char *argv[1];
+    argv[0] = (char *)"atari800";
+
+    if (!g_ready)
+        return -1;
+
+    /* Core init (the __PLUS path reads CFG_* we just set; no config file). */
+    if (!Atari800_Initialise(&argc, argv))
+        return -1;
+
+    /* Load the OS ROM / BASIC. */
+    if (!InitialiseMachine())
+        return -2;
+
+    g_ulAtariState = ATARI_RUNNING;
+    g_frames = 0;
+    g_started = true;
+
+    if (coldstart)
+        Atari800_Coldstart();
+
+    /* Start POKEY synthesis + the audio output device (best-effort). */
+    a800_audio_init();
+
+    /* Render one frame immediately so the GUI has something to show. */
+    a800_update_framebuffer();
+    return 0;
+}
+
+void a800_step(void)
+{
+    /* Only run the frame loop once the machine is initialised; otherwise the
+       core's per-frame functions would touch uninitialised state. */
+    if (!g_started)
+        return;
+
+    /* Replicate CAtari800WinApp::Emulate()'s core sequence (Sources/
+       Atari800Win.cpp:505-512), minus the Windows-only RDevice/Kaillera/
+       cheat/mouse/attract hooks. ANTIC_Frame(1) renders into Screen_atari. */
+    INPUT_key_code  = g_key_code;
+    INPUT_key_shift = (g_key_code & AKEY_SHFT) ? 1 : 0;
+    INPUT_key_consol = INPUT_CONSOL_NONE;
+    Devices_Frame();
+    INPUT_Frame();
+    GTIA_Frame();
+    ANTIC_Frame(1);
+    POKEY_Frame();
+    a800_audio_pump();
+
+    a800_update_framebuffer();
+    ++g_frames;
+}
+
+const uint8_t *a800_get_framebuffer(void)
+{
+    return g_ready ? g_framebuffer : NULL;
+}
+
+int a800_framebuffer_width(void)  { return A800_FB_WIDTH; }
+int a800_framebuffer_height(void) { return A800_FB_HEIGHT; }
+int a800_framebuffer_stride(void) { return A800_FB_WIDTH * 4; }
+
+void a800_key(int key, bool down)
+{
+    g_key_code = down ? key : AKEY_NONE;
+}
+
+void a800_set_machine_type(int machine_type) { Atari800_machine_type = machine_type; }
+void a800_set_tv_mode(int tv_mode)           { Atari800_SetTVMode(tv_mode); }
+int  a800_get_machine_type(void)             { return Atari800_machine_type; }
+int  a800_get_tv_mode(void)                  { return Atari800_tv_mode; }
+void a800_set_memory_size(int size)          { MEMORY_ram_size = size; }
+int  a800_get_memory_size(void)              { return MEMORY_ram_size; }
+/* The core's audio renderer produces samples_per_frame samples per a800_step
+   and is calibrated to the TV rate, so the GUI must pace a800_step at exactly
+   this rate (49.86 Hz PAL / 59.92 Hz NTSC) or the audio ring starves/drains. */
+double a800_frames_per_second(void)          { return (Atari800_tv_mode == Atari800_TV_NTSC) ? Atari800_FPS_NTSC : Atari800_FPS_PAL; }
+
+unsigned long long a800_frames(void)    { return g_frames; }
+bool a800_is_running(void)              { return g_ready; }
+
+void a800_shutdown(void)
+{
+    if (g_ready) {
+        a800_audio_shutdown();
+        Atari800_Exit(0);
+        g_ready = false;
+        g_started = false;
+    }
+}
+
+/* Debug helper: dump the core's own screenshot (proven correct orientation,
+   written straight from Screen_atari memory order) for framebuffer tests. */
+A800_API int a800_debug_save_screenshot(const char *filename)
+{
+    return Screen_SaveScreenshot(filename, 0);
+}
+
+int a800_debug_key_code(void)
+{
+    return INPUT_key_code;
+}
+
+/* ---- file images (cartridge / disk / tape / binary) ------------------ */
+/* AFILE_OpenFile auto-detects the file type (ATR/XFD/CART/ROM/CAS/STATE/...)
+   via AFILE_DetectFileType and mounts it. Returns the AFILE_* type (>=1) on
+   success, AFILE_ERROR (0) on failure. */
+int a800_open_file(const char *path, bool reboot, int diskno, bool readonly)
+{
+    if (path == NULL || path[0] == '\0') return AFILE_ERROR;
+    return AFILE_OpenFile(path, reboot ? 1 : 0, diskno, readonly ? 1 : 0);
+}
+
+/* ---- save / load state ------------------------------------------------ */
+/* mode "" = full state. SaveVerbose 0 keeps it quiet. Both return the core's
+   TRUE(1)/FALSE(0). Load re-initialises the machine from the image. */
+int a800_save_state(const char *path)
+{
+    if (path == NULL || path[0] == '\0' || !g_started) return 0;
+    return StateSav_SaveAtariState(path, "", 0);
+}
+
+int a800_load_state(const char *path)
+{
+    if (path == NULL || path[0] == '\0') return 0;
+    return StateSav_ReadAtariState(path, "");
+}
+
+/* ---- palette / colours ------------------------------------------------ */
+/* preset is clamped to a real preset (Colours_SetPreset rejects CUSTOM). */
+void a800_set_palette_preset(int preset)
+{
+    if (Colours_setup == NULL) return; /* machine not initialised yet */
+    if (preset < COLOURS_PRESET_STANDARD || preset > COLOURS_PRESET_VIBRANT)
+        preset = COLOURS_PRESET_STANDARD;
+    Colours_SetPreset((Colours_preset_t)preset);
+    Colours_Update();
+}
+
+int a800_get_palette_preset(void)
+{
+    if (Colours_setup == NULL) return COLOURS_PRESET_STANDARD;
+    return (int)Colours_GetPreset();
+}
+
+void a800_set_colours(double saturation, double contrast,
+                      double brightness, double gamma)
+{
+    if (Colours_setup == NULL) return;
+    /* Clamp to the core's allowed ranges (COLOURS_*_MIN/MAX). */
+    if (saturation < COLOURS_SATURATION_MIN) saturation = COLOURS_SATURATION_MIN;
+    if (saturation > COLOURS_SATURATION_MAX) saturation = COLOURS_SATURATION_MAX;
+    if (contrast   < COLOURS_CONTRAST_MIN)   contrast   = COLOURS_CONTRAST_MIN;
+    if (contrast   > COLOURS_CONTRAST_MAX)   contrast   = COLOURS_CONTRAST_MAX;
+    if (brightness < COLOURS_BRIGHTNESS_MIN) brightness = COLOURS_BRIGHTNESS_MIN;
+    if (brightness > COLOURS_BRIGHTNESS_MAX) brightness = COLOURS_BRIGHTNESS_MAX;
+    if (gamma      < COLOURS_GAMMA_MIN)      gamma      = COLOURS_GAMMA_MIN;
+    if (gamma      > COLOURS_GAMMA_MAX)      gamma      = COLOURS_GAMMA_MAX;
+    Colours_setup->saturation = saturation;
+    Colours_setup->contrast   = contrast;
+    Colours_setup->brightness = brightness;
+    Colours_setup->gamma      = gamma;
+    Colours_Update();
+}
+
+void a800_reset_colours(void)
+{
+    if (Colours_setup == NULL) return;
+    Colours_RestoreDefaults();
+    Colours_Update();
+}
+
+/* ---- input / joystick config ------------------------------------------ */
+/* The emulated mouse/device is attached to ONE Atari port (INPUT_mouse_port).
+   mode is an INPUT_MOUSE_* value (input.h: 0=none, 9=joystick, etc.). */
+void a800_set_mouse(int port, int mode)
+{
+    if (port < 0 || port > 3) return;
+    INPUT_mouse_port = port;
+    INPUT_mouse_mode = mode;
+}
+
+int a800_get_mouse_port(void) { return INPUT_mouse_port; }
+int a800_get_mouse_mode(void) { return INPUT_mouse_mode; }
+
+void a800_set_joy_autofire(int port, int rate)
+{
+    if (port < 0 || port > 3) return;
+    INPUT_joy_autofire[port] = rate;
+}
+
+int a800_get_joy_autofire(int port)
+{
+    if (port < 0 || port > 3) return 0;
+    return INPUT_joy_autofire[port];
+}
+
+void a800_set_joy_multijoy(bool on) { INPUT_joy_multijoy = on ? 1 : 0; }
+bool a800_get_joy_multijoy(void)    { return INPUT_joy_multijoy != 0; }
+
+void a800_set_joy_block_opposite(bool on) { INPUT_joy_block_opposite_directions = on ? 1 : 0; }
+bool a800_get_joy_block_opposite(void)    { return INPUT_joy_block_opposite_directions != 0; }
+
+void a800_set_joy_5200_calib(int min, int center, int max)
+{
+    if (min    < 0) min    = 0;   if (min    > 255) min    = 255;
+    if (center < 0) center = 0;   if (center > 255) center = 255;
+    if (max    < 0) max    = 0;   if (max    > 255) max    = 255;
+    if (min >= center) min = center - 1;
+    if (max <= center) max = center + 1;
+    INPUT_joy_5200_min    = min;
+    INPUT_joy_5200_center = center;
+    INPUT_joy_5200_max    = max;
+}
+
+int a800_get_joy_5200_min(void)    { return INPUT_joy_5200_min; }
+int a800_get_joy_5200_center(void) { return INPUT_joy_5200_center; }
+int a800_get_joy_5200_max(void)    { return INPUT_joy_5200_max; }
+
+/* ---- sound config ------------------------------------------------------- */
+void a800_set_sound_enabled(bool on) { g_sound_enabled = on; }
+bool a800_get_sound_enabled(void)    { return g_sound_enabled; }
+
+void a800_set_sound_muted(bool on)   { g_sound_muted = on; }
+bool a800_get_sound_muted(void)      { return g_sound_muted; }
+
+void a800_set_sound_volume(int percent)
+{
+    if (percent < 0)   percent = 0;
+    if (percent > 100) percent = 100;
+    g_sound_volume = percent;
+}
+int a800_get_sound_volume(void) { return g_sound_volume; }
+
+static bool a800_sound_rate_valid(int hz)
+{
+    return hz == 8000  || hz == 11025 || hz == 21280 || hz == 22050 ||
+           hz == 31920 || hz == 44100 || hz == 48000;
+}
+
+void a800_set_sound_rate(int hz)
+{
+    if (!a800_sound_rate_valid(hz) || hz == g_sound_rate) return;
+    g_sound_rate = hz;
+    a800_audio_reinit();
+}
+int a800_get_sound_rate(void) { return g_sound_rate; }
+
+void a800_set_sound_stereo(bool on)
+{
+    if (on == g_sound_stereo) return;
+    g_sound_stereo = on;
+    POKEYSND_stereo_enabled = on ? 1 : 0;
+    a800_audio_reinit();
+}
+bool a800_get_sound_stereo(void) { return g_sound_stereo; }
+
+void a800_set_sound_digitized(bool on) { g_Sound.nDigitized = on ? 1 : 0; }
+bool a800_get_sound_digitized(void)    { return g_Sound.nDigitized != 0; }

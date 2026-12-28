@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.SettingsWindow"
+        Title="Settings"
+        Width="420" Height="520"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <StackPanel Margin="16" Spacing="10">
+
+    <TextBlock Text="Colours" FontWeight="Bold" FontSize="14" />
+    <Grid ColumnDefinitions="90,*,56" RowDefinitions="Auto,Auto,Auto,Auto">
+      <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Saturation" />
+      <Slider   Grid.Row="0" Grid.Column="1" x:Name="SatSlider"   Minimum="-1" Maximum="1" />
+      <TextBlock Grid.Row="0" Grid.Column="2" x:Name="SatValue"   VerticalAlignment="Center" Text="0.0" />
+
+      <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="Contrast" />
+      <Slider   Grid.Row="1" Grid.Column="1" x:Name="ConSlider"   Minimum="-2" Maximum="2" />
+      <TextBlock Grid.Row="1" Grid.Column="2" x:Name="ConValue"   VerticalAlignment="Center" Text="0.0" />
+
+      <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="Brightness" />
+      <Slider   Grid.Row="2" Grid.Column="1" x:Name="BriSlider"   Minimum="-2" Maximum="2" />
+      <TextBlock Grid.Row="2" Grid.Column="2" x:Name="BriValue"   VerticalAlignment="Center" Text="0.0" />
+
+      <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Text="Gamma" />
+      <Slider   Grid.Row="3" Grid.Column="1" x:Name="GamSlider"   Minimum="-1" Maximum="1" />
+      <TextBlock Grid.Row="3" Grid.Column="2" x:Name="GamValue"   VerticalAlignment="Center" Text="0.0" />
+    </Grid>
+
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBlock VerticalAlignment="Center" Text="Palette preset:" />
+      <ComboBox x:Name="PresetCombo" Width="140" SelectedIndex="0">
+        <ComboBoxItem>Standard</ComboBoxItem>
+        <ComboBoxItem>Deep Black</ComboBoxItem>
+        <ComboBoxItem>Vibrant</ComboBoxItem>
+      </ComboBox>
+    </StackPanel>
+
+    <Separator />
+    <TextBlock Text="Input" FontWeight="Bold" FontSize="14" />
+
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBlock VerticalAlignment="Center" Text="Mouse port:" />
+      <ComboBox x:Name="MousePortCombo" Width="60" SelectedIndex="0">
+        <ComboBoxItem>0</ComboBoxItem><ComboBoxItem>1</ComboBoxItem>
+        <ComboBoxItem>2</ComboBoxItem><ComboBoxItem>3</ComboBoxItem>
+      </ComboBox>
+      <TextBlock VerticalAlignment="Center" Text="Mode:" />
+      <ComboBox x:Name="MouseModeCombo" Width="120" SelectedIndex="0">
+        <ComboBoxItem>None</ComboBoxItem>
+        <ComboBoxItem>Joystick</ComboBoxItem>
+        <ComboBoxItem>Paddle</ComboBoxItem>
+      </ComboBox>
+    </StackPanel>
+
+    <TextBlock Text="Autofire (rate per port):" />
+    <Grid ColumnDefinitions="Auto,*,Auto,*,Auto,*,Auto,*" RowDefinitions="Auto">
+      <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="P0" />
+      <ComboBox x:Name="Af0" Grid.Column="1" SelectedIndex="0"><ComboBoxItem>Off</ComboBoxItem><ComboBoxItem>Fire</ComboBoxItem><ComboBoxItem>Continuous</ComboBoxItem></ComboBox>
+      <TextBlock Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" Text="P1" />
+      <ComboBox x:Name="Af1" Grid.Column="3" SelectedIndex="0"><ComboBoxItem>Off</ComboBoxItem><ComboBoxItem>Fire</ComboBoxItem><ComboBoxItem>Continuous</ComboBoxItem></ComboBox>
+      <TextBlock Grid.Column="4" VerticalAlignment="Center" Margin="8,0,0,0" Text="P2" />
+      <ComboBox x:Name="Af2" Grid.Column="5" SelectedIndex="0"><ComboBoxItem>Off</ComboBoxItem><ComboBoxItem>Fire</ComboBoxItem><ComboBoxItem>Continuous</ComboBoxItem></ComboBox>
+      <TextBlock Grid.Column="6" VerticalAlignment="Center" Margin="8,0,0,0" Text="P3" />
+      <ComboBox x:Name="Af3" Grid.Column="7" SelectedIndex="0"><ComboBoxItem>Off</ComboBoxItem><ComboBoxItem>Fire</ComboBoxItem><ComboBoxItem>Continuous</ComboBoxItem></ComboBox>
+    </Grid>
+
+    <CheckBox x:Name="MultijoyCheck" Content="MultiJoy4 (4-player adapter)" />
+
+    <Separator />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Reset Colours" Click="OnResetColoursClick" />
+      <Button Content="Close" Click="OnCloseClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

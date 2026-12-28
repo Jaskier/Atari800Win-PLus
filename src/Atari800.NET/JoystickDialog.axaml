@@ -1,0 +1,63 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.JoystickDialog"
+        Title="Joystick"
+        Width="440" Height="470"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <StackPanel Margin="16" Spacing="8">
+
+    <TextBlock Text="Autofire" FontWeight="Bold" FontSize="14" />
+    <Grid ColumnDefinitions="80,150" RowDefinitions="Auto,Auto,Auto,Auto">
+      <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Port 1:" />
+      <ComboBox Grid.Row="0" Grid.Column="1" x:Name="Af0" SelectedIndex="0">
+        <ComboBoxItem>Off</ComboBoxItem>
+        <ComboBoxItem>Fire</ComboBoxItem>
+        <ComboBoxItem>Continuous</ComboBoxItem>
+      </ComboBox>
+      <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="Port 2:" />
+      <ComboBox Grid.Row="1" Grid.Column="1" x:Name="Af1" SelectedIndex="0">
+        <ComboBoxItem>Off</ComboBoxItem>
+        <ComboBoxItem>Fire</ComboBoxItem>
+        <ComboBoxItem>Continuous</ComboBoxItem>
+      </ComboBox>
+      <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="Port 3:" />
+      <ComboBox Grid.Row="2" Grid.Column="1" x:Name="Af2" SelectedIndex="0">
+        <ComboBoxItem>Off</ComboBoxItem>
+        <ComboBoxItem>Fire</ComboBoxItem>
+        <ComboBoxItem>Continuous</ComboBoxItem>
+      </ComboBox>
+      <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Text="Port 4:" />
+      <ComboBox Grid.Row="3" Grid.Column="1" x:Name="Af3" SelectedIndex="0">
+        <ComboBoxItem>Off</ComboBoxItem>
+        <ComboBoxItem>Fire</ComboBoxItem>
+        <ComboBoxItem>Continuous</ComboBoxItem>
+      </ComboBox>
+    </Grid>
+
+    <CheckBox x:Name="BlockOppositeCheck" Content="Block opposite directions" IsChecked="True" />
+    <CheckBox x:Name="MultijoyCheck" Content="MultiJoy4 (4-player adapter)" />
+
+    <Separator />
+
+    <TextBlock Text="5200 analog stick calibration" FontWeight="Bold" FontSize="14" />
+    <Grid ColumnDefinitions="90,110,90,110" RowDefinitions="Auto,Auto">
+      <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Minimum:" />
+      <NumericUpDown Grid.Row="0" Grid.Column="1" x:Name="CalibMin" Minimum="0" Maximum="255" Value="6" />
+      <TextBlock Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" Text="Center:" />
+      <NumericUpDown Grid.Row="0" Grid.Column="3" x:Name="CalibCenter" Minimum="0" Maximum="255" Value="114" />
+      <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="Maximum:" />
+      <NumericUpDown Grid.Row="1" Grid.Column="1" x:Name="CalibMax" Minimum="0" Maximum="255" Value="220" />
+    </Grid>
+    <TextBlock Foreground="Gray" FontSize="11"
+               Text="Only affects the Atari 5200 analog stick. Defaults: 6 / 114 / 220." />
+
+    <Separator />
+    <TextBlock Foreground="Gray" FontSize="11"
+               Text="Note: physical and keyboard joystick input is not captured by this port yet — these settings configure the core state, which takes effect once a stick input source is wired." />
+
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Close" Click="OnCloseClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

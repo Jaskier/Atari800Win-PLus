@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- Copy the native a800net shim next to the app so DllImport("a800net")
+       resolves at runtime. Windows: a800net.dll from src/native/Build/Release;
+       Linux: liba800net.so from src/native/Build (or Release). -->
+  <Target Name="CopyNativeLib" AfterTargets="Build">
+    <PropertyGroup>
+      <_NativeReleaseDir>$(MSBuildThisFileDirectory)../native/Build/Release</_NativeReleaseDir>
+      <_NativeBuildDir>$(MSBuildThisFileDirectory)../native/Build</_NativeBuildDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <NativeLib Include="$(_NativeReleaseDir)/a800net.dll" Condition="Exists('$(_NativeReleaseDir)/a800net.dll')" />
+      <NativeLib Include="$(_NativeReleaseDir)/liba800net.so" Condition="Exists('$(_NativeReleaseDir)/liba800net.so')" />
+      <NativeLib Include="$(_NativeBuildDir)/liba800net.so" Condition="Exists('$(_NativeBuildDir)/liba800net.so')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NativeLib)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Warning Code="A8000" Text="No native a800net lib found — build src/native/ first (cmake --build src/native/Build --config Release)." Condition="'@(NativeLib)'==''" />
+  </Target>
+</Project>

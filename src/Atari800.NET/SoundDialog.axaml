@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.SoundDialog"
+        Title="Sound"
+        Width="420" Height="400"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <StackPanel Margin="16" Spacing="10">
+
+    <CheckBox x:Name="SoundEnabledCheck" Content="Enable sound output" IsChecked="True" />
+    <CheckBox x:Name="MutedCheck" Content="Mute sound playback" />
+
+    <Grid ColumnDefinitions="Auto,*,56" Margin="0,4,0,0">
+      <TextBlock Grid.Column="0" VerticalAlignment="Center" Text="Volume:" />
+      <Slider   Grid.Column="1" x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="100" />
+      <TextBlock Grid.Column="2" x:Name="VolumeValue" VerticalAlignment="Center" Text="100%" />
+    </Grid>
+
+    <Separator />
+
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBlock VerticalAlignment="Center" Text="Playback rate:" />
+      <ComboBox x:Name="RateCombo" Width="110" SelectedIndex="5">
+        <ComboBoxItem>8000 Hz</ComboBoxItem>
+        <ComboBoxItem>11025 Hz</ComboBoxItem>
+        <ComboBoxItem>21280 Hz</ComboBoxItem>
+        <ComboBoxItem>22050 Hz</ComboBoxItem>
+        <ComboBoxItem>31920 Hz</ComboBoxItem>
+        <ComboBoxItem>44100 Hz</ComboBoxItem>
+        <ComboBoxItem>48000 Hz</ComboBoxItem>
+      </ComboBox>
+      <TextBlock VerticalAlignment="Center" Foreground="Gray" FontSize="11"
+                 Text="(re-opens the audio device)" />
+    </StackPanel>
+
+    <CheckBox x:Name="StereoCheck" Content="Emulate two Pokeys (stereo)" />
+    <TextBlock Margin="24,-6,0,0" Foreground="Gray" FontSize="11"
+               Text="Real two-chip sound needs the 5200; on XL/XE the right channel is silent." />
+
+    <CheckBox x:Name="DigitizedCheck" Content="Digitized effects" IsChecked="True" />
+
+    <Separator />
+    <TextBlock Foreground="Gray" FontSize="11"
+               Text="Changes apply live. Rate and stereo changes briefly interrupt playback." />
+
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Close" Click="OnCloseClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

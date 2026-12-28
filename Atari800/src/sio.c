@@ -142,7 +142,7 @@ typedef struct tagvapi_sector_header_t {
 	unsigned char  startdata[4];
 } vapi_sector_header_t;
 
-#define VAPI_32(x) (x[0] + (x[1] << 8) + (x[2] << 16) + (x[3] << 24))
+#define VAPI_32(x) ((unsigned int) x[0] + ((unsigned int) x[1] << 8) + ((unsigned int) x[2] << 16) + ((unsigned int) x[3] << 24))
 #define VAPI_16(x) (x[0] + (x[1] << 8))
 
 /* Additional Info for all copy protected disk types */
@@ -297,10 +297,10 @@ int SIO_Mount(int diskno, const char *filename, int b_open_readonly)
 		/* ATR header contains length in 16-byte chunks. */
 		/* First compute number of 128-byte chunks
 		   - it's number of sectors on single density disk */
-		sectorcount[diskno - 1] = ((header.hiseccounthi << 24)
-			+ (header.hiseccountlo << 16)
-			+ (header.seccounthi << 8)
-			+ header.seccountlo) >> 3;
+		sectorcount[diskno - 1] = (((unsigned int) header.hiseccounthi << 24)
+			+ ((unsigned int) header.hiseccountlo << 16)
+			+ ((unsigned int) header.seccounthi << 8)
+			+ (unsigned int) header.seccountlo) >> 3;
 
 		/* Fix number of sectors if double density */
 		if (sectorsize[diskno - 1] == 256) {
@@ -447,26 +447,29 @@ int SIO_Mount(int diskno, const char *filename, int b_open_readonly)
 						Log_print("VAPI: Bad Sector Header");
 						return(FALSE);
 						}
-					if (sectorheader.sectornum > 18)  {
+					if (sectorheader.sectornum < 1 || sectorheader.sectornum > 18 ||
+					    trackheader.tracknum * 18 + sectorheader.sectornum - 1 >= sectorcount[diskno - 1]) {
+						free(info->sectors);
+						free(info);
 						Util_fclose(f, sio_tmpbuf[diskno - 1]);
 						Log_print("VAPI: Bad Sector Index: Track %d Sec Num %d Index %d",
 								trackheader.tracknum,j,sectorheader.sectornum);
 						return(FALSE);
 						}
 					sector = &info->sectors[trackheader.tracknum * 18 + sectorheader.sectornum - 1];
-
-					percent_rot = ((double) VAPI_16(sectorheader.sectorpos))/VAPI_BYTES_PER_TRACK;
-					sector->sec_rot_pos[sector->sec_count] = (unsigned int) (percent_rot * VAPI_CYCLES_PER_ROT);
-					sector->sec_offset[sector->sec_count] = VAPI_32(sectorheader.startdata) + trackoffset;
-					sector->sec_status[sector->sec_count] = ~sectorheader.sectorstatus;
-					sector->sec_count++;
-					if (sector->sec_count > MAX_VAPI_PHANTOM_SEC) {
+					if (sector->sec_count >= MAX_VAPI_PHANTOM_SEC) {
 						free(info->sectors);
 						free(info);
 						Util_fclose(f, sio_tmpbuf[diskno - 1]);
 						Log_print("VAPI: Too many Phantom Sectors");
 						return(FALSE);
 						}
+
+					percent_rot = ((double) VAPI_16(sectorheader.sectorpos))/VAPI_BYTES_PER_TRACK;
+					sector->sec_rot_pos[sector->sec_count] = (unsigned int) (percent_rot * VAPI_CYCLES_PER_ROT);
+					sector->sec_offset[sector->sec_count] = VAPI_32(sectorheader.startdata) + trackoffset;
+					sector->sec_status[sector->sec_count] = ~sectorheader.sectorstatus;
+					sector->sec_count++;
 #ifdef DEBUG_VAPI
 					Log_print("Sector %d status %x position %f %d %d data %x",sectorheader.sectornum,
 						sector->sec_status[sector->sec_count-1],percent_rot,

@@ -1,0 +1,209 @@
+using System;
+using System.Runtime.InteropServices;
+
+namespace Atari800.NET.Native;
+
+/// <summary>
+/// P/Invoke bindings to the native a800net shim (src/native/include/a800_net.h).
+/// The shim wraps the unmodified Atari800 C core and exposes a headless
+/// framebuffer + frame-loop API. DllImport("a800net") resolves to
+/// a800net.dll on Windows and liba800net.so on Linux — copy the native build
+/// next to the app (see the CopyNativeLib target in the .csproj).
+/// </summary>
+internal static partial class A800Native
+{
+    private const string Lib = "a800net";
+
+    /// <summary>Initialise the core. Returns 0 on success, negative on failure.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_init(
+        [MarshalAs(UnmanagedType.LPStr)] string? romDir,
+        [MarshalAs(UnmanagedType.LPStr)] string? stateDir);
+
+    /// <summary>Boot the machine (coldstart=true resets). Returns 0 on success.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_start([MarshalAs(UnmanagedType.I1)] bool coldstart);
+
+    [DllImport(Lib)]
+    internal static extern void a800_shutdown();
+
+    /// <summary>Advance the emulation by one frame (ANTIC renders into the framebuffer).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_step();
+    /// <summary>Frames per second the core runs at (PAL 49.86 / NTSC 59.92); pace a800_step with this.</summary>
+    [DllImport(Lib)]
+    internal static extern double a800_frames_per_second();
+
+    /// <summary>Pointer to the BGRA framebuffer (width*height*4 bytes, stride = width*4).</summary>
+    [DllImport(Lib)]
+    internal static extern IntPtr a800_get_framebuffer();
+
+    [DllImport(Lib)]
+    internal static extern int a800_framebuffer_width();
+
+    [DllImport(Lib)]
+    internal static extern int a800_framebuffer_height();
+
+    [DllImport(Lib)]
+    internal static extern int a800_framebuffer_stride();
+
+    /// <summary>Inject a key event. <paramref name="key"/> is an Atari keyboard scancode.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_key(int key, [MarshalAs(UnmanagedType.I1)] bool down);
+
+    [DllImport(Lib)]
+    internal static extern void a800_set_rom_path(int kind, [MarshalAs(UnmanagedType.LPStr)] string path);
+
+    [DllImport(Lib)]
+    internal static extern void a800_set_machine_type(int machineType);
+
+    [DllImport(Lib)]
+    internal static extern void a800_set_tv_mode(int tvMode);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_machine_type();
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_tv_mode();
+
+    [DllImport(Lib)]
+    internal static extern void a800_set_memory_size(int size);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_memory_size();
+
+    [DllImport(Lib)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool a800_is_running();
+
+    // ---- #16: file images, save/load state, colours, input config ----
+
+    /// <summary>Mount a file image (cartridge/disk/tape/binary). Auto-detects the type.
+    /// Returns the AFILE_* type (&gt;=1) on success, 0 on failure.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_open_file(
+        [MarshalAs(UnmanagedType.LPStr)] string path,
+        [MarshalAs(UnmanagedType.I1)] bool reboot,
+        int diskno,
+        [MarshalAs(UnmanagedType.I1)] bool readOnly);
+
+    /// <summary>Save the machine state to <paramref name="path"/>. Returns 1 on success.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_save_state([MarshalAs(UnmanagedType.LPStr)] string path);
+
+    /// <summary>Load a machine state from <paramref name="path"/>. Returns 1 on success.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_load_state([MarshalAs(UnmanagedType.LPStr)] string path);
+
+    /// <summary>Set the palette preset (0=Standard, 1=DeepBlack, 2=Vibrant).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_palette_preset(int preset);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_palette_preset();
+
+    /// <summary>Set colour adjustments (each clamped to the core's allowed range).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_colours(double saturation, double contrast,
+        double brightness, double gamma);
+
+    /// <summary>Restore the default palette + colour adjustments.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_reset_colours();
+
+    /// <summary>Attach the emulated mouse/device to an Atari port.
+    /// <paramref name="mode"/>: 0=none, 9=joystick, etc. (INPUT_MOUSE_*).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_mouse(int port, int mode);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_mouse_port();
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_mouse_mode();
+
+    /// <summary>Set the autofire rate for a joystick port (0..3).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_joy_autofire(int port, int rate);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_joy_autofire(int port);
+
+    /// <summary>Enable/disable the MultiJoy4 interface.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_joy_multijoy([MarshalAs(UnmanagedType.I1)] bool on);
+
+    [DllImport(Lib)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool a800_get_joy_multijoy();
+
+    /// <summary>Block opposite joystick directions (left+right cancel out).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_joy_block_opposite([MarshalAs(UnmanagedType.I1)] bool on);
+
+    [DllImport(Lib)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool a800_get_joy_block_opposite();
+
+    /// <summary>5200 analog-stick calibration thresholds (0-255, min &lt; center &lt; max).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_joy_5200_calib(int min, int center, int max);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_joy_5200_min();
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_joy_5200_center();
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_joy_5200_max();
+
+    // ---- sound config ----
+
+    /// <summary>Sound output enable (false = shim outputs silence).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_sound_enabled([MarshalAs(UnmanagedType.I1)] bool on);
+
+    [DllImport(Lib)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool a800_get_sound_enabled();
+
+    [DllImport(Lib)]
+    internal static extern void a800_set_sound_muted([MarshalAs(UnmanagedType.I1)] bool on);
+
+    [DllImport(Lib)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool a800_get_sound_muted();
+
+    /// <summary>Playback volume, 0-100 percent gain.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_sound_volume(int percent);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_sound_volume();
+
+    /// <summary>Playback rate in Hz (8000/11025/21280/22050/31920/44100/48000).
+    /// Re-creates the audio device; invalid rates are ignored.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_sound_rate(int hz);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_sound_rate();
+
+    /// <summary>Emulate two Pokey chips (stereo). Needs the 5200 for real
+    /// two-chip sound; re-creates the audio device.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_sound_stereo([MarshalAs(UnmanagedType.I1)] bool on);
+
+    [DllImport(Lib)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool a800_get_sound_stereo();
+
+    /// <summary>Digitized effects (g_Sound.nDigitized — read by the core).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_sound_digitized([MarshalAs(UnmanagedType.I1)] bool on);
+
+    [DllImport(Lib)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool a800_get_sound_digitized();
+}

@@ -1,0 +1,85 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="560"
+        x:Class="Atari800.NET.MainWindow"
+        Title="Atari800 .NET"
+        Width="720" Height="560"
+        MinWidth="400" MinHeight="320"
+        KeyDown="OnKeyDown" KeyUp="OnKeyUp">
+  <DockPanel LastChildFill="True">
+    <!-- Menu bar -->
+    <Menu DockPanel.Dock="Top">
+      <MenuItem Header="_File">
+        <MenuItem Header="Open _ROM..." Click="OnOpenRomClick" InputGesture="Ctrl+O" />
+        <MenuItem Header="Open Cartridge..." Click="OnOpenCartClick" />
+        <MenuItem Header="Open Disk..." Click="OnOpenDiskClick" />
+        <Separator />
+        <MenuItem Header="_Save State..." Click="OnSaveStateClick" InputGesture="Ctrl+S" />
+        <MenuItem Header="_Load State..." Click="OnLoadStateClick" InputGesture="Ctrl+L" />
+        <Separator />
+        <MenuItem Header="E_xit" Click="OnExitClick" />
+      </MenuItem>
+      <MenuItem Header="_Emulation">
+        <MenuItem Header="_Start" Click="OnStartClick" InputGesture="F5" />
+        <MenuItem Header="S_top" Click="OnStopClick" />
+        <MenuItem Header="_Reset" Click="OnResetClick" InputGesture="Ctrl+R" />
+      </MenuItem>
+      <MenuItem x:Name="AtariMenu" Header="_Atari">
+        <MenuItem x:Name="MachineMenu" Header="_Machine">
+          <MenuItem Header="Atari 400/800 (OSA)" Click="OnMachineClick" Tag="0" ToggleType="CheckBox" />
+          <MenuItem Header="Atari 800 (OSB)" Click="OnMachineClick" Tag="1" ToggleType="CheckBox" />
+          <MenuItem Header="Atari XL/XE" Click="OnMachineClick" Tag="2" ToggleType="CheckBox" />
+          <MenuItem Header="Atari 5200" Click="OnMachineClick" Tag="3" ToggleType="CheckBox" />
+        </MenuItem>
+        <MenuItem x:Name="TvMenu" Header="_TV Standard">
+          <MenuItem Header="PAL" Click="OnTvModeClick" Tag="312" ToggleType="CheckBox" />
+          <MenuItem Header="NTSC" Click="OnTvModeClick" Tag="262" ToggleType="CheckBox" />
+        </MenuItem>
+        <MenuItem x:Name="MemoryMenu" Header="Memory size">
+          <MenuItem Header="16 KB" Click="OnMemorySizeClick" Tag="16" ToggleType="CheckBox" />
+          <MenuItem Header="48 KB" Click="OnMemorySizeClick" Tag="48" ToggleType="CheckBox" />
+          <MenuItem Header="52 KB" Click="OnMemorySizeClick" Tag="52" ToggleType="CheckBox" />
+          <MenuItem Header="64 KB" Click="OnMemorySizeClick" Tag="64" ToggleType="CheckBox" />
+          <MenuItem Header="128 KB" Click="OnMemorySizeClick" Tag="128" ToggleType="CheckBox" />
+          <MenuItem Header="320 KB Compy" Click="OnMemorySizeClick" Tag="321" ToggleType="CheckBox" />
+          <MenuItem Header="320 KB Rambo" Click="OnMemorySizeClick" Tag="320" ToggleType="CheckBox" />
+          <MenuItem Header="576 KB" Click="OnMemorySizeClick" Tag="576" ToggleType="CheckBox" />
+          <MenuItem Header="1088 KB" Click="OnMemorySizeClick" Tag="1088" ToggleType="CheckBox" />
+        </MenuItem>
+      </MenuItem>
+      <MenuItem Header="_Options">
+        <MenuItem Header="_Reset Colours" Click="OnResetColoursClick" />
+        <Separator />
+        <MenuItem Header="_Display..." Click="OnDisplayDialogClick" InputGesture="Alt+D" />
+        <MenuItem Header="_Sound..." Click="OnSoundDialogClick" InputGesture="Alt+S" />
+        <MenuItem Header="_Joystick..." Click="OnJoystickDialogClick" InputGesture="Alt+J" />
+        <MenuItem Header="_Keyboard..." Click="OnKeyboardDialogClick" InputGesture="Alt+K" />
+        <Separator />
+        <MenuItem Header="_Settings..." Click="OnSettingsClick" InputGesture="Ctrl+," />
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem Header="_About" Click="OnAboutClick" />
+      </MenuItem>
+    </Menu>
+
+    <!-- Toolbar -->
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6"
+                Margin="8" VerticalAlignment="Center">
+      <Button x:Name="StartButton" Click="OnStartClick" Content="Start" />
+      <Button x:Name="StopButton" Click="OnStopClick" Content="Stop" IsEnabled="False" />
+      <Button x:Name="ResetButton" Click="OnResetClick" Content="Reset" IsEnabled="False" />
+      <Separator Width="1" Margin="4,0" />
+      <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="Not started" />
+    </StackPanel>
+
+    <!-- Screen -->
+    <Border Background="Black" Padding="4">
+      <Image x:Name="ScreenImage"
+             Stretch="Uniform"
+             HorizontalAlignment="Center"
+             VerticalAlignment="Center" />
+    </Border>
+  </DockPanel>
+</Window>

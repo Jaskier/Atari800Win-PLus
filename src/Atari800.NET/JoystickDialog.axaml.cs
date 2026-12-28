@@ -1,0 +1,66 @@
+using System;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Atari800.NET.Native;
+
+namespace Atari800.NET;
+
+/// <summary>
+/// Joystick dialog — autofire per port, block-opposite-directions, MultiJoy4
+/// and the 5200 analog-stick calibration. Mirrors the original Win+ "Joystick
+/// control" dialog. Note: this port does not yet capture a physical or
+/// keyboard joystick input source, so these controls configure core state
+/// (INPUT_joy_*) rather than a live device.
+/// </summary>
+public partial class JoystickDialog : Window
+{
+    private bool _loading; // suppress change handlers while populating controls
+
+    public JoystickDialog()
+    {
+        InitializeComponent();
+        Loaded += OnLoaded;
+
+        Af0.SelectionChanged += (_, _) => ApplyAutofire(0, Af0);
+        Af1.SelectionChanged += (_, _) => ApplyAutofire(1, Af1);
+        Af2.SelectionChanged += (_, _) => ApplyAutofire(2, Af2);
+        Af3.SelectionChanged += (_, _) => ApplyAutofire(3, Af3);
+        BlockOppositeCheck.IsCheckedChanged += (_, _) => { if (!_loading) A800Native.a800_set_joy_block_opposite(BlockOppositeCheck.IsChecked == true); };
+        MultijoyCheck.IsCheckedChanged      += (_, _) => { if (!_loading) A800Native.a800_set_joy_multijoy(MultijoyCheck.IsChecked == true); };
+
+        CalibMin.ValueChanged    += (_, _) => ApplyCalibration();
+        CalibCenter.ValueChanged += (_, _) => ApplyCalibration();
+        CalibMax.ValueChanged    += (_, _) => ApplyCalibration();
+    }
+
+    private void OnLoaded(object? sender, EventArgs e)
+    {
+        _loading = true;
+
+        Af0.SelectedIndex = Math.Clamp(A800Native.a800_get_joy_autofire(0), 0, 2);
+        Af1.SelectedIndex = Math.Clamp(A800Native.a800_get_joy_autofire(1), 0, 2);
+        Af2.SelectedIndex = Math.Clamp(A800Native.a800_get_joy_autofire(2), 0, 2);
+        Af3.SelectedIndex = Math.Clamp(A800Native.a800_get_joy_autofire(3), 0, 2);
+        BlockOppositeCheck.IsChecked = A800Native.a800_get_joy_block_opposite();
+        MultijoyCheck.IsChecked      = A800Native.a800_get_joy_multijoy();
+        CalibMin.Value    = Math.Clamp(A800Native.a800_get_joy_5200_min(), 0, 255);
+        CalibCenter.Value = Math.Clamp(A800Native.a800_get_joy_5200_center(), 0, 255);
+        CalibMax.Value    = Math.Clamp(A800Native.a800_get_joy_5200_max(), 0, 255);
+
+        _loading = false;
+    }
+
+    private void ApplyAutofire(int port, ComboBox combo)
+    {
+        if (_loading) return;
+        A800Native.a800_set_joy_autofire(port, combo.SelectedIndex);
+    }
+
+    private void ApplyCalibration()
+    {
+        if (_loading) return;
+        A800Native.a800_set_joy_5200_calib((int)(CalibMin.Value ?? 0), (int)(CalibCenter.Value ?? 0), (int)(CalibMax.Value ?? 0));
+    }
+
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
+}
