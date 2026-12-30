@@ -51,7 +51,7 @@ public partial class MainWindow : Window, ICommand
             KeyBindings.Add(new KeyBinding { Gesture = KeyGesture.Parse(b.Gesture), Command = this, CommandParameter = b.Command });
 
         IndicatorsItem.IsChecked = st.ShowStatusIndicators;
-        IndicatorOverlay.IsVisible = st.ShowStatusIndicators;
+        StatusIndicators.IsVisible = st.ShowStatusIndicators;
     }
 
     private void OnLoaded(object? sender, EventArgs e)
@@ -405,7 +405,7 @@ public partial class MainWindow : Window, ICommand
                 while (!token.IsCancellationRequested)
                 {
                     A800Native.a800_step();
-                    // fps counter for the status-indicator overlay (Faza 0.3)
+                    // fps counter for the status bar indicators (Faza 0.3)
                     fpsFrames++;
                     if (sw.ElapsedTicks - fpsMark >= Stopwatch.Frequency)
                     {
@@ -625,7 +625,7 @@ public partial class MainWindow : Window, ICommand
     {
         bool on = IndicatorsItem.IsChecked == true;
         SettingsService.Current.ShowStatusIndicators = on;
-        IndicatorOverlay.IsVisible = on;
+        StatusIndicators.IsVisible = on;
     }
 
     private void OnScreenshotClick(object? sender, RoutedEventArgs e) => DoScreenshot();

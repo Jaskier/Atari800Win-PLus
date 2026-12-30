@@ -76,33 +76,29 @@
       <Button x:Name="ResetButton" Click="OnResetClick" Content="Reset" IsEnabled="False" />
     </StackPanel>
 
-    <!-- Status bar -->
+    <!-- Status bar: status indicators on the left, replacing the old StatusTray
+         panels (MS_SHOW_INDICATORS).
+         shortcut: PAUSED/SIO/REC LEDs need shim backends from Faza 1/2 — add them here. -->
     <Border DockPanel.Dock="Bottom" Padding="8,4"
             BorderBrush="#33FFFFFF" BorderThickness="0,1,0,0">
-      <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="Not started" />
+      <DockPanel>
+        <StackPanel x:Name="StatusIndicators" DockPanel.Dock="Left" IsVisible="True"
+                    Orientation="Horizontal" Spacing="10" Margin="0,0,14,0">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Ellipse x:Name="RunLed" Width="10" Height="10" Fill="#555555" VerticalAlignment="Center" />
+            <TextBlock x:Name="RunStateText" Text="STOP" FontSize="11" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock x:Name="FpsText" Text="" FontSize="11" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="Not started" />
+      </DockPanel>
     </Border>
 
-    <!-- Screen + status-indicator overlay: LEDs live ON the screen,
-         replacing the old StatusTray panels (MS_SHOW_INDICATORS).
-         shortcut: PAUSED/SIO/REC LEDs need shim backends from Faza 1/2 — add them here. -->
     <Border Background="Black" Padding="4">
-      <Panel>
-        <Image x:Name="ScreenImage"
-               Stretch="Uniform"
-               HorizontalAlignment="Center"
-               VerticalAlignment="Center" />
-        <Border x:Name="IndicatorOverlay" IsVisible="True"
-                HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10"
-                Background="#B0000000" CornerRadius="4" Padding="8,4">
-          <StackPanel Orientation="Horizontal" Spacing="10">
-            <StackPanel Orientation="Horizontal" Spacing="4">
-              <Ellipse x:Name="RunLed" Width="10" Height="10" Fill="#555555" VerticalAlignment="Center" />
-              <TextBlock x:Name="RunStateText" Text="STOP" FontSize="11" Foreground="#DDDDDD" VerticalAlignment="Center" />
-            </StackPanel>
-            <TextBlock x:Name="FpsText" Text="" FontSize="11" Foreground="#DDDDDD" VerticalAlignment="Center" />
-          </StackPanel>
-        </Border>
-      </Panel>
+      <Image x:Name="ScreenImage"
+             Stretch="Uniform"
+             HorizontalAlignment="Center"
+             VerticalAlignment="Center" />
     </Border>
   </DockPanel>
 </Window>
