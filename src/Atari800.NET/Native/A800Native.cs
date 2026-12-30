@@ -90,6 +90,12 @@ internal static partial class A800Native
     [return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool a800_is_running();
 
+    /// <summary>True once a800_start succeeded and until a800_shutdown. The GUI
+    /// uses it to tell a fresh boot from resuming after a loop-only Stop.</summary>
+    [DllImport(Lib)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool a800_is_started();
+
     // ---- #16: file images, save/load state, colours, input config ----
 
     /// <summary>Mount a file image (cartridge/disk/tape/binary). Auto-detects the type.

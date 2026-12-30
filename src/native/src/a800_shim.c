@@ -192,6 +192,7 @@ void PLATFORM_PaletteUpdate(void)
    ========================================================================= */
 static uint8_t         g_framebuffer[A800_FB_WIDTH * A800_FB_HEIGHT * 4]; /* BGRA */
 static bool            g_ready      = false;   /* a800_init done */
+static bool            g_machine_init = false; /* Atari800_Initialise done once per process */
 static bool            g_started    = false;   /* machine initialised + ROM loaded */
 static unsigned long long g_frames  = 0;
 static int            g_key_code   = AKEY_NONE;  /* injected key (AKEY_*), applied to INPUT_key_code each frame */
@@ -358,6 +359,10 @@ int a800_init(const char *rom_dir, const char *state_dir)
 {
     (void)state_dir; /* reserved for save-state / NVRAM paths */
 
+    /* Re-init without shutdown would reset the ROM config under a live core. */
+    if (g_ready)
+        return 0;
+
     /* Start from a clean config. */
     CFG_osa_filename[0]  = '\0';
     CFG_osb_filename[0]  = '\0';
@@ -420,9 +425,16 @@ int a800_start(bool coldstart)
     if (!g_ready)
         return -1;
 
-    /* Core init (the __PLUS path reads CFG_* we just set; no config file). */
-    if (!Atari800_Initialise(&argc, argv))
-        return -1;
+    /* Core init runs ONCE per process: re-running Atari800_Initialise over a
+       live core double-initialises SOUND/SCREEN/MEMORY and crashes (Stop then
+       Start in the GUI). InitialiseMachine below is the core's own reboot
+       path and is safe to repeat. */
+    if (!g_machine_init)
+    {
+        if (!Atari800_Initialise(&argc, argv))
+            return -1;
+        g_machine_init = true;
+    }
 
     /* Load the OS ROM / BASIC. */
     if (!InitialiseMachine())
@@ -430,13 +442,15 @@ int a800_start(bool coldstart)
 
     g_ulAtariState = ATARI_RUNNING;
     g_frames = 0;
-    g_started = true;
 
     if (coldstart)
         Atari800_Coldstart();
 
-    /* Start POKEY synthesis + the audio output device (best-effort). */
-    a800_audio_init();
+    /* Start POKEY synthesis + the audio output device (best-effort), but only
+       on the first start — Stop in the GUI is loop-only, the device stays open. */
+    if (!g_started)
+        a800_audio_init();
+    g_started = true;
 
     /* Render one frame immediately so the GUI has something to show. */
     a800_update_framebuffer();
@@ -472,6 +486,8 @@ const uint8_t *a800_get_framebuffer(void)
     return g_ready ? g_framebuffer : NULL;
 }
 
+bool a800_is_started(void)          { return g_started; }
+
 int a800_framebuffer_width(void)  { return A800_FB_WIDTH; }
 int a800_framebuffer_height(void) { return A800_FB_HEIGHT; }
 int a800_framebuffer_stride(void) { return A800_FB_WIDTH * 4; }
@@ -502,6 +518,7 @@ void a800_shutdown(void)
         Atari800_Exit(0);
         g_ready = false;
         g_started = false;
+        g_machine_init = false;
     }
 }
 

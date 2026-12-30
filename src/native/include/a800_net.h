@@ -183,6 +183,9 @@ A800_API bool a800_get_sound_digitized(void);
 A800_API unsigned long long a800_frames(void);
 /* True once a800_init succeeded and the machine is loaded. */
 A800_API bool a800_is_running(void);
+/* True while the machine is booted (between a800_start and a800_shutdown);
+   the GUI uses it to tell a fresh boot from resuming after a loop-only stop. */
+A800_API bool a800_is_started(void);
 
 #ifdef __cplusplus
 }

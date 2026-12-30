@@ -132,11 +132,17 @@ public partial class MainWindow : Window, ICommand
     private void OnStartClick(object? sender, RoutedEventArgs e)
     {
         if (!_initialized) return;
-        int rc = A800Native.a800_start(coldstart: true);
-        if (rc != 0)
+        // Resume after Stop: Stop only halts the frame loop — the core stays
+        // alive, so booting again here would reboot the machine and lose state
+        // (and used to crash: double Atari800_Initialise). Just restart the loop.
+        if (!A800Native.a800_is_started())
         {
-            StatusText.Text = $"a800_start failed (code {rc})";
-            return;
+            int rc = A800Native.a800_start(coldstart: true);
+            if (rc != 0)
+            {
+                StatusText.Text = $"a800_start failed (code {rc})";
+                return;
+            }
         }
         StartFrameLoop();
         StartButton.IsEnabled = false;
