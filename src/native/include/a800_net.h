@@ -135,6 +135,23 @@ A800_API void a800_set_colours(double saturation, double contrast,
 /* Restore the default palette for the current TV system + Colours_Update(). */
 A800_API void a800_reset_colours(void);
 
+/* SIO speedup patch (old F11), H: hard-disk / P: printer / R: TCP/IP device
+   patches, Disable BASIC and the GTIA collision master switch. Patches apply
+   live (ESC_UpdatePatches); Disable BASIC needs a reboot to fully take hold. */
+A800_API int  a800_get_sio_patch(void);
+A800_API void a800_set_sio_patch(int on);
+A800_API int  a800_get_h_patch(void);
+A800_API void a800_set_h_patch(int on);
+A800_API int  a800_get_p_patch(void);
+A800_API void a800_set_p_patch(int on);
+A800_API int  a800_get_r_patch(void);
+A800_API void a800_set_r_patch(int on);
+A800_API int  a800_get_disable_basic(void);
+A800_API void a800_set_disable_basic(int on);
+/* collisions enabled = all four GTIA collision masks non-zero (0x0f). */
+A800_API int  a800_get_collisions_enabled(void);
+A800_API void a800_set_collisions_enabled(int on);
+
 /* ---- input / joystick config ------------------------------------------ */
 /* Attach the mouse-emulated device to an Atari port. port: 0-3. mode:
    INPUT_MOUSE_* values (see input.h: 0=none, 9=joystick, etc.). */
@@ -144,6 +161,11 @@ A800_API int  a800_get_mouse_mode(void);
 /* Autofire rate for a joystick port (0=off, 1-7=rate). port: 0-3. */
 A800_API void a800_set_joy_autofire(int port, int rate);
 A800_API int  a800_get_joy_autofire(int port);
+
+/* Joystick port state, Atari pin convention, active-low:
+   b4 up | b3 down | b2 left | b1 right | b0 fire; 0xFF = nothing pressed. */
+A800_API void a800_set_joystick(int port, int mask);
+A800_API int  a800_get_joystick(int port);
 /* MultiJoy4 interface emulation (true=on). */
 A800_API void a800_set_joy_multijoy(bool on);
 A800_API bool a800_get_joy_multijoy(void);

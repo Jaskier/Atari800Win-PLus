@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.PerformanceDialog"
+        Title="Performance"
+        Width="420" Height="260"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <StackPanel Margin="16" Spacing="10">
+
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <TextBlock VerticalAlignment="Center" Text="Process priority:" />
+      <ComboBox x:Name="PriorityCombo" Width="150">
+        <ComboBoxItem>Idle</ComboBoxItem>
+        <ComboBoxItem>Below normal</ComboBoxItem>
+        <ComboBoxItem>Normal</ComboBoxItem>
+        <ComboBoxItem>Above normal</ComboBoxItem>
+        <ComboBoxItem>High</ComboBoxItem>
+        <ComboBoxItem>Real-time</ComboBoxItem>
+      </ComboBox>
+    </StackPanel>
+    <TextBlock Margin="24,-6,0,0" Foreground="Gray" FontSize="11"
+               Text="Applies immediately. Real-time can starve the system — use with care." />
+
+    <CheckBox x:Name="ThreadedCheck" Content="Threaded emulation (frame loop on a background thread)"
+              IsChecked="True" IsEnabled="False" />
+    <TextBlock Margin="24,-6,0,0" Foreground="Gray" FontSize="11"
+               Text="This build always runs the emulation on its own thread." />
+
+    <CheckBox x:Name="FullSpeedCheck" Content="Run at full speed, skip TV-rate pacing (F7)" />
+
+    <Separator />
+    <TextBlock Foreground="Gray" FontSize="11"
+               Text="Paused or full speed: the frame pacing is skipped; audio may glitch at full speed." />
+
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Close" Click="OnCloseClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

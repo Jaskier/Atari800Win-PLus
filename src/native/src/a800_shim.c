@@ -4,7 +4,7 @@ File    : a800_shim.c
 @(#) #LM# 2026-12-28
 @(#) #NOTE# The upstream core (Atari800/src) was written against the Windows
          platform layer in Sources/Core (*_win.c, registry.c, timing.c) and
-         the GUI control hooks in Sources/*.cpp. None of those compile
+         the GUI control hooks in Sources/ *.cpp files. None of those compile
          cross-platform. This file supplies, in plain C, every symbol the core
          references but that the Windows build provides elsewhere:
            - the g_* platform control structs (g_Screen/g_Input/g_Misc/g_Sound)
@@ -36,6 +36,8 @@ File    : a800_shim.c
 #include "misc_win.h"     /* struct MiscCtrl_t,   g_Misc, Misc_* decls       */
 #include "sound_win.h"    /* struct SoundCtrl_t,  g_Sound  */
 #include "cfg.h"          /* CFG_*_filename decls + CFG_MatchTextParameter   */
+#include "esc.h"           /* ESC_enable_sio_patch + ESC_UpdatePatches        */
+#include "devices.h"       /* Devices_enable_{h,p,r}_patch                    */
 
 #include <string.h>
 #include "miniaudio.h"    /* audio playback device (third_party/) */
@@ -169,16 +171,34 @@ int PLATFORM_Exit(int run_monitor)
     return 0;
 }
 
+/* Joystick state per port, Atari pin convention (active-low bits:
+   b4 up, b3 down, b2 left, b1 right, b0 fire; 0xFF = idle). GUI/Faza-2 sets it
+   via a800_set_joystick; idle must stay 0xFF, not 0. */
+static int g_joystick[2] = { 0xFF, 0xFF };
+
+void a800_set_joystick(int port, int mask)
+{
+    if (port >= 0 && port <= 1)
+        g_joystick[port] = mask & 0xFF;
+}
+
+int a800_get_joystick(int port)
+{
+    return (port >= 0 && port <= 1) ? g_joystick[port] : 0xFF;
+}
+
 int PLATFORM_PORT(int port)
 {
-    (void)port;
-    return 0;
+    /* Joystick pins are active-low: 0xFF = nothing pressed. Returning a raw 0
+       here (as this stub once did) = fire+all directions permanently held, which
+       makes menu-driven demos snap their selection back to the first entry. */
+    return (port >= 0 && port <= 1) ? g_joystick[port] : 0xFF;
 }
 
 int PLATFORM_TRIG(int trig)
 {
-    (void)trig;
-    return 0;
+    /* 1 = trigger NOT pressed (pins are active-low). */
+    return (trig >= 0 && trig <= 3) ? ((g_joystick[trig & 1] & 0x10) ? 0 : 1) : 1;
 }
 
 void PLATFORM_PaletteUpdate(void)
@@ -534,6 +554,29 @@ int a800_debug_key_code(void)
     return INPUT_key_code;
 }
 
+/* Debug helper: raw RAM peek ($0000-$7FFF) for headless keyboard tests. */
+A800_API int a800_debug_peek(int addr)
+{
+    return (addr >= 0 && addr < 0x8000) ? MEMORY_mem[addr] : -1;
+}
+
+/* Debug helpers: full bus read + CPU PC, for headless boot diagnostics. */
+A800_API int a800_debug_peek_raw(int addr)
+{
+    return MEMORY_GetByte((UWORD)addr);
+}
+
+A800_API int a800_debug_pc(void)
+{
+    return (int)CPU_regPC;
+}
+
+/* Packed POKEY keyboard state: IRQEN | IRQST<<8 | SKSTAT<<16 | KBCODE<<24 */
+A800_API int a800_debug_pokey(void)
+{
+    return POKEY_IRQEN | (POKEY_IRQST << 8) | (POKEY_SKSTAT << 16) | (POKEY_KBCODE << 24);
+}
+
 /* ---- file images (cartridge / disk / tape / binary) ------------------ */
 /* AFILE_OpenFile auto-detects the file type (ATR/XFD/CART/ROM/CAS/STATE/...)
    via AFILE_DetectFileType and mounts it. Returns the AFILE_* type (>=1) on
@@ -594,6 +637,60 @@ void a800_set_colours(double saturation, double contrast,
     Colours_setup->brightness = brightness;
     Colours_setup->gamma      = gamma;
     Colours_Update();
+}
+
+/* ---- Faza 1 option toggles (old Atari→Options menu, Sources/*.cpp) -----
+   Setters work on the running machine, like the old handlers did: the OS
+   patch table is rebuilt by ESC_UpdatePatches(), collision masks are read
+   every frame by GTIA. Disable BASIC needs a reboot to take full effect —
+   the GUI decides when to reboot (old MS_REBOOT_WHEN_BASIC). */
+
+int a800_get_sio_patch(void) { return ESC_enable_sio_patch; }
+void a800_set_sio_patch(int on)
+{
+    ESC_enable_sio_patch = on;
+    ESC_UpdatePatches();
+}
+
+int a800_get_h_patch(void) { return Devices_enable_h_patch; }
+void a800_set_h_patch(int on)
+{
+    Devices_enable_h_patch = on;
+    ESC_UpdatePatches();
+}
+
+int a800_get_p_patch(void) { return Devices_enable_p_patch; }
+void a800_set_p_patch(int on)
+{
+    Devices_enable_p_patch = on;
+    ESC_UpdatePatches();
+}
+
+/* R: = TCP/IP network device; the core compiles its handlers only under
+   R_IO_DEVICE, but the flag always exists, so toggling stays harmless. */
+int a800_get_r_patch(void) { return Devices_enable_r_patch; }
+void a800_set_r_patch(int on)
+{
+    Devices_enable_r_patch = on;
+    ESC_UpdatePatches();
+}
+
+int a800_get_disable_basic(void) { return Atari800_disable_basic; }
+void a800_set_disable_basic(int on) { Atari800_disable_basic = on; }
+
+/* Old Misc_UpdateCollisions (misc_win.c:112): enable = all four masks 0x0f. */
+int a800_get_collisions_enabled(void)
+{
+    return GTIA_collisions_mask_missile_playfield && GTIA_collisions_mask_player_playfield
+        && GTIA_collisions_mask_missile_player && GTIA_collisions_mask_player_player;
+}
+void a800_set_collisions_enabled(int on)
+{
+    UBYTE v = on ? 0x0f : 0;
+    GTIA_collisions_mask_missile_playfield = v;
+    GTIA_collisions_mask_player_playfield  = v;
+    GTIA_collisions_mask_missile_player    = v;
+    GTIA_collisions_mask_player_player     = v;
 }
 
 void a800_reset_colours(void)

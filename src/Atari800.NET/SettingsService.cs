@@ -45,6 +45,9 @@ public class AppSettings
     // ---- keyboard / UI ----
     public int ArrowMode { get; set; }
     public bool ShowStatusIndicators { get; set; } = true;
+    public bool FullSpeed { get; set; }
+    public bool PauseOnDeactivated { get; set; } = true;
+    public int ProcessPriority { get; set; } = 2; // 0 Idle … 5 RealTime
 
     // ---- sound / joystick (mirrored from the core — it owns the live values) ----
     public bool SoundEnabled { get; set; } = true;

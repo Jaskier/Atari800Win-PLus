@@ -10,7 +10,7 @@
         KeyDown="OnKeyDown" KeyUp="OnKeyUp">
   <DockPanel LastChildFill="True">
     <!-- Menu bar -->
-    <Menu DockPanel.Dock="Top">
+    <Menu x:Name="MainMenu" DockPanel.Dock="Top">
       <MenuItem Header="_File">
         <MenuItem Header="Open _ROM..." Click="OnOpenRomClick" InputGesture="Ctrl+O" />
         <MenuItem Header="Open Cartridge..." Click="OnOpenCartClick" />
@@ -21,10 +21,14 @@
         <Separator />
         <MenuItem Header="E_xit" Click="OnExitClick" />
       </MenuItem>
-      <MenuItem Header="_Emulation">
+      <MenuItem x:Name="EmulationMenu" Header="_Emulation">
         <MenuItem Header="_Start" Click="OnStartClick" />
         <MenuItem Header="S_top" Click="OnStopClick" />
         <MenuItem Header="_Reset" Click="OnResetClick" InputGesture="Ctrl+R" />
+        <Separator />
+        <MenuItem x:Name="PauseItem" Header="_Pause (F9)" ToggleType="CheckBox" Click="OnPauseClick" />
+        <MenuItem x:Name="FullSpeedItem" Header="_Full speed (F7)" ToggleType="CheckBox" Click="OnFullSpeedClick" />
+        <MenuItem Header="_Restart emulation" Click="OnRestartClick" />
       </MenuItem>
       <MenuItem x:Name="AtariMenu" Header="_Atari">
         <MenuItem x:Name="MachineMenu" Header="_Machine">
@@ -49,8 +53,20 @@
           <MenuItem Header="1088 KB" Click="OnMemorySizeClick" Tag="1088" ToggleType="CheckBox" />
         </MenuItem>
         <MenuItem Header="ROM images..." Click="OnRomImagesClick" />
+        <MenuItem x:Name="CoreOptionsMenu" Header="Opt_ions">
+          <MenuItem x:Name="SioPatchItem" Header="_SIO patch (F11)" ToggleType="CheckBox" Tag="sio" Click="OnCoreOptionClick" />
+          <MenuItem x:Name="HPatchItem" Header="_H: patch (hard disk)" ToggleType="CheckBox" Tag="h" Click="OnCoreOptionClick" />
+          <MenuItem x:Name="PPatchItem" Header="_P: patch (printer)" ToggleType="CheckBox" Tag="p" Click="OnCoreOptionClick" />
+          <MenuItem x:Name="RPatchItem" Header="_R: patch (TCP/IP)" ToggleType="CheckBox" Tag="r" Click="OnCoreOptionClick" />
+          <Separator />
+          <MenuItem x:Name="DisableBasicItem" Header="_Disable BASIC" ToggleType="CheckBox" Tag="basic" Click="OnCoreOptionClick" />
+          <MenuItem x:Name="CollisionsItem" Header="Disable _collisions (Alt+Q)" ToggleType="CheckBox" Tag="collisions" Click="OnCoreOptionClick" />
+        </MenuItem>
       </MenuItem>
-      <MenuItem Header="_Options">
+      <MenuItem x:Name="OptionsMenu" Header="_Options">
+        <MenuItem x:Name="PauseDeactItem" Header="Pause when _inactive" ToggleType="CheckBox" Click="OnPauseDeactClick" />
+        <MenuItem Header="_Performance..." Click="OnPerformanceClick" />
+        <Separator />
         <MenuItem Header="_Reset Colours" Click="OnResetColoursClick" />
         <Separator />
         <MenuItem Header="_Display..." Click="OnDisplayDialogClick" InputGesture="Alt+G" />

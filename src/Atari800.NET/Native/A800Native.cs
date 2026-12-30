@@ -50,6 +50,19 @@ internal static partial class A800Native
     /// <summary>Inject a key event. <paramref name="key"/> is an Atari keyboard scancode.</summary>
     [DllImport(Lib)]
     internal static extern void a800_key(int key, [MarshalAs(UnmanagedType.I1)] bool down);
+    
+    [DllImport(Lib)] internal static extern int a800_get_sio_patch();
+    [DllImport(Lib)] internal static extern void a800_set_sio_patch(int on);
+    [DllImport(Lib)] internal static extern int a800_get_h_patch();
+    [DllImport(Lib)] internal static extern void a800_set_h_patch(int on);
+    [DllImport(Lib)] internal static extern int a800_get_p_patch();
+    [DllImport(Lib)] internal static extern void a800_set_p_patch(int on);
+    [DllImport(Lib)] internal static extern int a800_get_r_patch();
+    [DllImport(Lib)] internal static extern void a800_set_r_patch(int on);
+    [DllImport(Lib)] internal static extern int a800_get_disable_basic();
+    [DllImport(Lib)] internal static extern void a800_set_disable_basic(int on);
+    [DllImport(Lib)] internal static extern int a800_get_collisions_enabled();
+    [DllImport(Lib)] internal static extern void a800_set_collisions_enabled(int on);
 
     [DllImport(Lib)]
     internal static extern void a800_set_rom_path(int kind, [MarshalAs(UnmanagedType.LPStr)] string path);

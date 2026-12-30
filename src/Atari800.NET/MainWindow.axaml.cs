@@ -28,6 +28,8 @@ public partial class MainWindow : Window, ICommand
     private Task? _frameTask;
     private bool _initialized;
     private IntPtr _fbPtr;
+    private volatile bool _paused;
+    private volatile bool _fullSpeed;
 
     [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint period);
     [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint period);
@@ -36,6 +38,7 @@ public partial class MainWindow : Window, ICommand
     {
         SettingsService.Load();
         var st = SettingsService.Current;
+        PerformanceDialog.ApplyStartupPriority();
         Width = st.WindowWidth;
         Height = st.WindowHeight;
         if (st.WindowX != int.MinValue) Position = new PixelPoint(st.WindowX, st.WindowY);
@@ -45,6 +48,7 @@ public partial class MainWindow : Window, ICommand
         Loaded += OnLoaded;
         Closing += OnClosing;
         AtariMenu.SubmenuOpened += (_, _) => UpdateAtariMenuChecks();
+        CoreOptionsMenu.SubmenuOpened += (_, _) => UpdateCoreOptionChecks();
 
         // Central hotkey table each gesture runs RunCommand with its id.
         foreach (var b in HK.All)
@@ -52,6 +56,19 @@ public partial class MainWindow : Window, ICommand
 
         IndicatorsItem.IsChecked = st.ShowStatusIndicators;
         StatusIndicators.IsVisible = st.ShowStatusIndicators;
+
+        _fullSpeed = st.FullSpeed;
+        EmulationMenu.SubmenuOpened += (_, _) => UpdateRunMenuChecks();
+        // Menu/focus must never steal keys from the emulated machine: capture
+        // KeyDown in the tunnel before Menu can use arrows for focus navigation.
+        AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Old Win+ behaviour: losing focus pauses the running machine; it never
+        // resumes itself (the user un-pauses with F9 / the menu).
+        Deactivated += (_, _) =>
+        {
+            if (SettingsService.Current.PauseOnDeactivated && !_paused && _cts != null)
+                SetPaused(true);
+        };
     }
 
     private void OnLoaded(object? sender, EventArgs e)
@@ -160,6 +177,56 @@ public partial class MainWindow : Window, ICommand
 
     private void OnResetClick(object? sender, RoutedEventArgs e) => Reboot(cold: true);
 
+    private void OnPauseClick(object? sender, RoutedEventArgs e) => TogglePause();
+    private void OnFullSpeedClick(object? sender, RoutedEventArgs e) => SetFullSpeed(!_fullSpeed);
+    private void OnRestartClick(object? sender, RoutedEventArgs e) => Reboot(cold: true);
+
+    private void OnPauseDeactClick(object? sender, RoutedEventArgs e)
+        => SettingsService.Current.PauseOnDeactivated = PauseDeactItem.IsChecked;
+
+    private void TogglePause()
+    {
+        if (_cts == null) { StatusText.Text = "Nothing running to pause"; return; }
+        SetPaused(!_paused);
+    }
+
+    private void SetPaused(bool paused)
+    {
+        if (_paused == paused) return;
+        _paused = paused;
+        if (paused)
+        {
+            // A key held when the pause hit would otherwise stay stuck down.
+            A800Native.a800_key(0, false);
+            RunLed.Fill = new SolidColorBrush(Color.FromRgb(0xE8, 0xC0, 0x20));
+            RunStateText.Text = "PAUSE";
+            FpsText.Text = "";
+            StatusText.Text = "Paused";
+        }
+        else
+        {
+            RunLed.Fill = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x4C));
+            RunStateText.Text = "RUN";
+            StatusText.Text = "Running";
+        }
+        PauseItem.IsChecked = paused;
+    }
+
+    internal void SetFullSpeed(bool on)
+    {
+        _fullSpeed = on;
+        SettingsService.Current.FullSpeed = on;
+        FullSpeedItem.IsChecked = on;
+        StatusText.Text = on ? "Full speed (uncapped)" : "Normal speed";
+    }
+
+    private void UpdateRunMenuChecks()
+    {
+        PauseItem.IsChecked = _paused && _cts != null;
+        FullSpeedItem.IsChecked = _fullSpeed;
+        PauseDeactItem.IsChecked = SettingsService.Current.PauseOnDeactivated;
+    }
+
     // ---- menu handlers (#19) -------------------------------------------
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
@@ -235,6 +302,65 @@ public partial class MainWindow : Window, ICommand
         StatusText.Text = "Colours reset";
     }
 
+    // ---- Atari→Options toggles (Faza 1 #7): SIO/H:/P:/R:/BASIC/collisions --
+
+    private void OnCoreOptionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string tag } || !_initialized) return;
+        switch (tag)
+        {
+            case "sio": ToggleSioPatch(); break;
+            case "h": SetOption(A800Native.a800_get_h_patch(), A800Native.a800_set_h_patch, "H: hard-disk patch"); break;
+            case "p": SetOption(A800Native.a800_get_p_patch(), A800Native.a800_set_p_patch, "P: printer patch"); break;
+            case "r": SetOption(A800Native.a800_get_r_patch(), A800Native.a800_set_r_patch, "R: TCP/IP patch"); break;
+            case "basic": ToggleDisableBasic(); break;
+            case "collisions": ToggleCollisions(); break;
+        }
+        UpdateCoreOptionChecks();
+    }
+
+    private void SetOption(int current, Action<int> setter, string name)
+    {
+        int on = current == 0 ? 1 : 0;
+        setter(on);
+        StatusText.Text = $"{name} {(on != 0 ? "enabled" : "disabled")}";
+    }
+
+    private void ToggleSioPatch()
+    {
+        int on = A800Native.a800_get_sio_patch() == 0 ? 1 : 0;
+        A800Native.a800_set_sio_patch(on);
+        StatusText.Text = $"SIO patch {(on != 0 ? "enabled" : "disabled")}";
+    }
+
+    private void ToggleCollisions()
+    {
+        int en = A800Native.a800_get_collisions_enabled() == 0 ? 1 : 0;
+        A800Native.a800_set_collisions_enabled(en);
+        StatusText.Text = en != 0 ? "Collisions enabled" : "Collisions disabled";
+    }
+
+    /// <summary>The old app rebooted on this toggle (MS_REBOOT_WHEN_BASIC):
+    /// BASIC mapping is baked in while the OS initialises.</summary>
+    private void ToggleDisableBasic()
+    {
+        int on = A800Native.a800_get_disable_basic() == 0 ? 1 : 0;
+        A800Native.a800_set_disable_basic(on);
+        Reboot(cold: true);
+        StatusText.Text = on != 0 ? "BASIC disabled — rebooted" : "BASIC enabled — rebooted";
+    }
+
+    private void UpdateCoreOptionChecks()
+    {
+        if (!_initialized) return;
+        SioPatchItem.IsChecked = A800Native.a800_get_sio_patch() != 0;
+        HPatchItem.IsChecked = A800Native.a800_get_h_patch() != 0;
+        PPatchItem.IsChecked = A800Native.a800_get_p_patch() != 0;
+        RPatchItem.IsChecked = A800Native.a800_get_r_patch() != 0;
+        DisableBasicItem.IsChecked = A800Native.a800_get_disable_basic() != 0;
+        CollisionsItem.IsChecked = A800Native.a800_get_collisions_enabled() == 0;
+    }
+
     private void OnAboutClick(object? sender, RoutedEventArgs e)
         => StatusText.Text = "Atari800 .NET — Avalonia front-end for the Atari800 C core";
 
@@ -249,6 +375,9 @@ public partial class MainWindow : Window, ICommand
 
     private void OnKeyboardDialogClick(object? sender, RoutedEventArgs e)
         => new KeyboardDialog().Show();
+
+    private void OnPerformanceClick(object? sender, RoutedEventArgs e)
+        => new PerformanceDialog(this).Show();
 
     private void OnRomImagesClick(object? sender, RoutedEventArgs e)
         => new RomImagesDialog(this).Show();
@@ -390,6 +519,7 @@ public partial class MainWindow : Window, ICommand
 
     private void StartFrameLoop()
     {
+        _paused = false;
         RunLed.Fill = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x4C));
         RunStateText.Text = "RUN";
         _cts = new CancellationTokenSource();
@@ -410,6 +540,12 @@ public partial class MainWindow : Window, ICommand
                 int fpsFrames = 0; long fpsMark = 0;
                 while (!token.IsCancellationRequested)
                 {
+                    if (_paused)
+                    {
+                        try { await Task.Delay(25, token); }
+                        catch (OperationCanceledException) { break; }
+                        continue;
+                    }
                     A800Native.a800_step();
                     // fps counter for the status bar indicators (Faza 0.3)
                     fpsFrames++;
@@ -431,6 +567,7 @@ public partial class MainWindow : Window, ICommand
                         BlitFrame(buf);
                         ScreenImage.InvalidateVisual();
                     });
+                    if (_fullSpeed) { next = sw.ElapsedTicks; continue; }
                     next += period;
                     long remain = next - sw.ElapsedTicks;
                     if (remain <= 0) { next = sw.ElapsedTicks + period; continue; } // resync after a stall
@@ -485,6 +622,20 @@ public partial class MainWindow : Window, ICommand
 
     private void OnKeyDown(object? sender, KeyEventArgs e) => SendKey(e.Key, e.KeyModifiers, true);
     private void OnKeyUp(object? sender, KeyEventArgs e) => SendKey(e.Key, e.KeyModifiers, false);
+
+    private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
+    {
+        if (!_initialized) return;
+        // When a menu (header or open submenu) holds focus its keys belong to the host menu.
+        if (this.FocusManager.GetFocusedElement() is MenuItem) return;
+        var (key, mods) = (e.Key, e.KeyModifiers);
+        if (mods.HasFlag(KeyModifiers.Alt)) return; // menu accelerators (Alt+F, Alt+F10)
+        if (HK.IsHotkey(key, mods)) return;
+        int code = AtariKeyMap.ToAtariScancode(key, mods);
+        if (code < 0) return;
+        A800Native.a800_key(code, true);
+        e.Handled = true; // do not let Menu treat arrows as focus navigation
+    }
 
     private void SendKey(Key key, KeyModifiers mods, bool down)
     {
@@ -655,6 +806,10 @@ public partial class MainWindow : Window, ICommand
         switch (command)
         {
             case null: return;
+            case "siopatch": if (_initialized) ToggleSioPatch(); return;
+            case "collisions": if (_initialized) ToggleCollisions(); return;
+            case "pause": TogglePause(); return;
+            case "fullspeed": SetFullSpeed(!_fullSpeed); return;
             case "warmstart": Reboot(cold: false); return;
             case "coldstart": Reboot(cold: true); return;
             case "screenshot": DoScreenshot(); return;
