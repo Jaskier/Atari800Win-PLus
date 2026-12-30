@@ -76,7 +76,12 @@ public static class SettingsService
 {
     public static AppSettings Current { get; private set; } = new();
 
-    private static readonly string FilePath = Path.Combine(
+    // Portable: settings live next to the executable (same on Windows and Ubuntu),
+    // so the app folder can be copied or shipped as a whole.
+    private static readonly string FilePath = Path.Combine(AppContext.BaseDirectory, "settings.json");
+
+    // Pre-portable builds used %APPDATA%/Atari800.NET (Windows); carry it over once.
+    private static string LegacyFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "Atari800.NET", "settings.json");
 
@@ -94,7 +99,22 @@ public static class SettingsService
             if (File.Exists(FilePath))
                 Current = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
             else
+            {
                 IsFresh = true;
+                // One-time migration from the old per-user location (Windows only —
+                // ApplicationData is empty on other platforms). Copy, never delete.
+                var legacy = LegacyFilePath;
+                if (!string.IsNullOrEmpty(legacy) && File.Exists(legacy))
+                {
+                    try
+                    {
+                        File.Copy(legacy, FilePath);
+                        Current = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+                        IsFresh = false;
+                    }
+                    catch { /* keep defaults; a bad copy must not block boot */ }
+                }
+            }
         }
         catch
         {
