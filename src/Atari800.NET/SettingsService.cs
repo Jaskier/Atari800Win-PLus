@@ -1,0 +1,119 @@
+using System;
+using System.IO;
+using System.Text.Json;
+
+namespace Atari800.NET;
+
+/// <summary>
+/// Persisted application settings — the .NET replacement for the old app's
+/// Windows-registry persistence (WriteRegDWORD/WriteRegString
+/// Stored as JSON in %APPDATA%/Atari800.NET/settings.json.
+/// Loaded once at startup; saved when a dialog closes or the main window shuts down.
+/// </summary>
+public class AppSettings
+{
+    // ---- window ----
+    public double WindowWidth { get; set; } = 720;
+    public double WindowHeight { get; set; } = 560;
+    public int WindowX { get; set; } = int.MinValue; // int.MinValue = never saved, use default placement
+    public int WindowY { get; set; } = int.MinValue;
+    public bool WindowMaximized { get; set; }
+
+    // ---- last used directories ("" = unset → platform default) ----
+    public string LastRomDir { get; set; } = "";
+    public string LastDiskDir { get; set; } = "";
+    public string LastStateDir { get; set; } = "";
+    public string LastScreenshotDir { get; set; } = "";
+
+    // ---- display (values the core has no getters for are stored here) ----
+    public int StretchMode { get; set; }        // 0 Uniform, 1 Fill, 2 UniformToFill
+    public int Interpolation { get; set; }      // 0 None, 1 HighQuality
+    public int PalettePreset { get; set; }
+    public double ColourSaturation { get; set; }
+    public double ColourContrast { get; set; }
+    public double ColourBrightness { get; set; }
+    public double ColourGamma { get; set; }
+
+    // ---- machine ----
+    public int MachineType { get; set; } = 2;   // 0 OSA, 1 OSB, 2 XL/XE, 3 5200
+    public int TvMode { get; set; } = 312;      // 312 PAL, 262 NTSC
+    public int MemorySize { get; set; } = 64;
+
+    // ---- ROM paths (slot order = a800_set_rom_path kind: OSA/OSB/XLXE/5200/BASIC) ----
+    public string[] RomPaths { get; set; } = new string[5];
+
+    // ---- keyboard / UI ----
+    public int ArrowMode { get; set; }
+    public bool ShowStatusIndicators { get; set; } = true;
+
+    // ---- sound / joystick (mirrored from the core — it owns the live values) ----
+    public bool SoundEnabled { get; set; } = true;
+    public bool SoundMuted { get; set; }
+    public bool SoundStereo { get; set; }
+    public bool SoundDigitized { get; set; } = true;
+    public int SoundVolume { get; set; } = 100;
+    public int SoundRate { get; set; } = 44100;
+    public int[] JoyAutofire { get; set; } = new int[4];
+    public bool JoyBlockOpposite { get; set; }
+    public bool JoyMultijoy { get; set; }
+    public int Joy5200Min { get; set; } = 33;
+    public int Joy5200Center { get; set; } = 126;
+    public int Joy5200Max { get; set; } = 222;
+}
+
+public static class SettingsService
+{
+    public static AppSettings Current { get; private set; } = new();
+
+    private static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Atari800.NET", "settings.json");
+
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
+
+    /// <summary>True when no settings file existed at Load() — the caller seeds
+    /// core-owned values (machine/sound/joystick) from the core's defaults.</summary>
+    public static bool IsFresh { get; private set; }
+
+    public static void Load()
+    {
+        IsFresh = false; // re-Load() must not report a stale "fresh install"
+        try
+        {
+            if (File.Exists(FilePath))
+                Current = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
+            else
+                IsFresh = true;
+        }
+        catch
+        {
+            // Corrupt or unreadable file → start from defaults rather than blocking boot.
+            Current = new AppSettings();
+            IsFresh = true;
+        }
+        if (Current.RomPaths == null || Current.RomPaths.Length != 5)
+            Current.RomPaths = new string[5];
+        if (Current.JoyAutofire == null || Current.JoyAutofire.Length != 4)
+            Current.JoyAutofire = new int[4];
+    }
+
+    public static void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(Current, WriteOptions));
+        }
+        catch
+        {
+            // Settings are best-effort; never crash the emulator over a failed write.
+        }
+    }
+
+    /// <summary>Restore factory defaults.</summary>
+    public static void Clear()
+    {
+        Current = new AppSettings();
+        Save();
+    }
+}

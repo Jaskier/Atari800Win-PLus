@@ -43,7 +43,12 @@ public partial class RomImagesDialog : Window
     private void OnCloseClick(object? sender, RoutedEventArgs e)
     {
         for (int kind = 0; kind < _paths.Length; kind++)
-            A800Native.a800_set_rom_path(kind, _paths[kind].Text.Trim());
+        {
+            var path = (_paths[kind].Text ?? "").Trim();
+            A800Native.a800_set_rom_path(kind, path);
+            SettingsService.Current.RomPaths[kind] = path;
+        }
+        SettingsService.Save();
         _owner.RefreshRomAvailability();
         Close();
     }

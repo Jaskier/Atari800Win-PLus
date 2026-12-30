@@ -31,6 +31,19 @@ public partial class JoystickDialog : Window
         CalibMin.ValueChanged    += (_, _) => ApplyCalibration();
         CalibCenter.ValueChanged += (_, _) => ApplyCalibration();
         CalibMax.ValueChanged    += (_, _) => ApplyCalibration();
+
+        // Closing (X or Close) persists the live core values.
+        Closed += (_, _) =>
+        {
+            var s = SettingsService.Current;
+            for (int p = 0; p < 4; p++) s.JoyAutofire[p] = A800Native.a800_get_joy_autofire(p);
+            s.JoyBlockOpposite = A800Native.a800_get_joy_block_opposite();
+            s.JoyMultijoy = A800Native.a800_get_joy_multijoy();
+            s.Joy5200Min = A800Native.a800_get_joy_5200_min();
+            s.Joy5200Center = A800Native.a800_get_joy_5200_center();
+            s.Joy5200Max = A800Native.a800_get_joy_5200_max();
+            SettingsService.Save();
+        };
     }
 
     private void OnLoaded(object? sender, EventArgs e)

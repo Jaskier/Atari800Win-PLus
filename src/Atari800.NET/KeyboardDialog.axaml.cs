@@ -23,6 +23,13 @@ public partial class KeyboardDialog : Window
 
         ArrowCombo.SelectionChanged += (_, _) =>
             AtariKeyMap.ArrowMode = (AtariKeyMap.ArrowKeyMode)ArrowCombo.SelectedIndex;
+
+        // Closing (X or Close) persists the arrow-key mode.
+        Closed += (_, _) =>
+        {
+            SettingsService.Current.ArrowMode = (int)AtariKeyMap.ArrowMode;
+            SettingsService.Save();
+        };
     }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();

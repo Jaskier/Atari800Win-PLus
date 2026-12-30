@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -15,10 +16,11 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Atari800.NET.Native;
+using HK = Atari800.NET.KeyBindings;
 
 namespace Atari800.NET;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, ICommand
 {
     private WriteableBitmap? _bitmap;
     private int _width, _height, _stride;
@@ -32,10 +34,24 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        SettingsService.Load();
+        var st = SettingsService.Current;
+        Width = st.WindowWidth;
+        Height = st.WindowHeight;
+        if (st.WindowX != int.MinValue) Position = new PixelPoint(st.WindowX, st.WindowY);
+        if (st.WindowMaximized) WindowState = Avalonia.Controls.WindowState.Maximized;
+
         InitializeComponent();
         Loaded += OnLoaded;
         Closing += OnClosing;
         AtariMenu.SubmenuOpened += (_, _) => UpdateAtariMenuChecks();
+
+        // Central hotkey table each gesture runs RunCommand with its id.
+        foreach (var b in HK.All)
+            KeyBindings.Add(new KeyBinding { Gesture = KeyGesture.Parse(b.Gesture), Command = this, CommandParameter = b.Command });
+
+        IndicatorsItem.IsChecked = st.ShowStatusIndicators;
+        IndicatorOverlay.IsVisible = st.ShowStatusIndicators;
     }
 
     private void OnLoaded(object? sender, EventArgs e)
@@ -63,6 +79,12 @@ public partial class MainWindow : Window
         _stride = A800Native.a800_framebuffer_stride();
         _fbPtr = A800Native.a800_get_framebuffer();
         _initialized = true;
+
+        // A first run seeds the settings from the core's own defaults
+        // (so the dialogs echo real state); later runs restore what was saved.
+        if (SettingsService.IsFresh) { SyncToSettings(); SettingsService.Save(); }
+        ApplySettingsToCore();
+        ApplyDisplaySettings();
 
         // Pre-render one frame so the window isn't black before Start.
         A800Native.a800_step();
@@ -130,14 +152,7 @@ public partial class MainWindow : Window
         StatusText.Text = "Stopped";
     }
 
-    private void OnResetClick(object? sender, RoutedEventArgs e)
-    {
-        if (!_initialized) return;
-        StopFrameLoop();
-        A800Native.a800_start(coldstart: true);
-        StartFrameLoop();
-        StatusText.Text = "Running (reset)";
-    }
+    private void OnResetClick(object? sender, RoutedEventArgs e) => Reboot(cold: true);
 
     // ---- menu handlers (#19) -------------------------------------------
 
@@ -234,12 +249,21 @@ public partial class MainWindow : Window
 
     // ---- live screen controls driven by DisplayDialog ---------------------
 
-    /// <summary>Applies a screen stretch mode chosen in the Display dialog.</summary>
-    public void SetScreenStretch(Stretch stretch) => ScreenImage.Stretch = stretch;
+    /// <summary>Applies a screen stretch mode chosen in the Display dialog and
+    /// records it in the settings (Faza 0.1).</summary>
+    public void SetScreenStretch(Stretch stretch)
+    {
+        ScreenImage.Stretch = stretch;
+        SettingsService.Current.StretchMode = stretch switch
+        { Stretch.Fill => 1, Stretch.UniformToFill => 2, _ => 0 };
+    }
 
     /// <summary>Applies a bitmap scaling mode chosen in the Display dialog.</summary>
     public void SetScreenScaling(BitmapInterpolationMode mode)
-        => RenderOptions.SetBitmapInterpolationMode(ScreenImage, mode);
+    {
+        RenderOptions.SetBitmapInterpolationMode(ScreenImage, mode);
+        SettingsService.Current.Interpolation = mode == BitmapInterpolationMode.HighQuality ? 1 : 0;
+    }
 
     // ---- file dialogs (#21): open/save/load via StorageProvider ----------
 
@@ -250,14 +274,17 @@ public partial class MainWindow : Window
     {
         var topLevel = TopLevel.GetTopLevel(this);
         if (topLevel == null) return;
-        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var options = new FilePickerOpenOptions
         {
             Title = title,
             AllowMultiple = false,
-            FileTypeFilter = new[] { new FilePickerFileType(title) { Patterns = patterns } }
-        });
+            FileTypeFilter = new[] { new FilePickerFileType(title) { Patterns = patterns } },
+            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastRomDir)
+        };
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(options);
         if (files.Count == 0) return;
         var path = files[0].Path.LocalPath;
+        RememberDirectory(path, d => SettingsService.Current.LastRomDir = d);
         int result = A800Native.a800_open_file(path, reboot, diskno, false);
         StatusText.Text = result > 0
             ? $"Mounted {Path.GetFileName(path)} (type {result})"
@@ -287,14 +314,17 @@ public partial class MainWindow : Window
         }
         var topLevel = TopLevel.GetTopLevel(this);
         if (topLevel == null) return;
-        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var options = new FilePickerOpenOptions
         {
             Title = "Open Disk",
             AllowMultiple = false,
-            FileTypeFilter = new[] { new FilePickerFileType("Open Disk") { Patterns = new[] { "*.atr", "*.xfd", "*.dcm", "*.atr.gz", "*.xfd.gz" } } }
-        });
+            FileTypeFilter = new[] { new FilePickerFileType("Open Disk") { Patterns = new[] { "*.atr", "*.xfd", "*.dcm", "*.atr.gz", "*.xfd.gz" } } },
+            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastDiskDir)
+        };
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(options);
         if (files.Count == 0) return;
         var path = files[0].Path.LocalPath;
+        RememberDirectory(path, d => SettingsService.Current.LastDiskDir = d);
 
         StopFrameLoop();
         if (A800Native.a800_start(coldstart: false) != 0)
@@ -313,38 +343,49 @@ public partial class MainWindow : Window
             : $"Failed to mount {Path.GetFileName(path)}";
     }
 
-    private async void OnSaveStateClick(object? sender, RoutedEventArgs e)
+    private void OnSaveStateClick(object? sender, RoutedEventArgs e) => _ = SaveStateFlow();
+    private void OnLoadStateClick(object? sender, RoutedEventArgs e) => _ = LoadStateFlow();
+
+    private async Task SaveStateFlow()
     {
         var topLevel = TopLevel.GetTopLevel(this);
         if (topLevel == null) return;
-        var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        var options = new FilePickerSaveOptions
         {
             Title = "Save State",
             SuggestedFileName = "state.state",
-            FileTypeChoices = new[] { new FilePickerFileType("State") { Patterns = new[] { "*.state" } } }
-        });
+            FileTypeChoices = new[] { new FilePickerFileType("State") { Patterns = new[] { "*.state" } } },
+            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastStateDir)
+        };
+        var file = await topLevel.StorageProvider.SaveFilePickerAsync(options);
         if (file == null) return;
         int result = A800Native.a800_save_state(file.Path.LocalPath);
+        if (result > 0) RememberDirectory(file.Path.LocalPath, d => SettingsService.Current.LastStateDir = d);
         StatusText.Text = result > 0 ? "State saved" : "Save failed";
     }
 
-    private async void OnLoadStateClick(object? sender, RoutedEventArgs e)
+    private async Task LoadStateFlow()
     {
         var topLevel = TopLevel.GetTopLevel(this);
         if (topLevel == null) return;
-        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        var options = new FilePickerOpenOptions
         {
             Title = "Load State",
             AllowMultiple = false,
-            FileTypeFilter = new[] { new FilePickerFileType("State") { Patterns = new[] { "*.state" } } }
-        });
+            FileTypeFilter = new[] { new FilePickerFileType("State") { Patterns = new[] { "*.state" } } },
+            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastStateDir)
+        };
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(options);
         if (files.Count == 0) return;
         int result = A800Native.a800_load_state(files[0].Path.LocalPath);
+        if (result > 0) RememberDirectory(files[0].Path.LocalPath, d => SettingsService.Current.LastStateDir = d);
         StatusText.Text = result > 0 ? "State loaded" : "Load failed";
     }
 
     private void StartFrameLoop()
     {
+        RunLed.Fill = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x4C));
+        RunStateText.Text = "RUN";
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
         _frameTask = Task.Run(async () =>
@@ -360,9 +401,19 @@ public partial class MainWindow : Window
                 long period = (long)(Stopwatch.Frequency / A800Native.a800_frames_per_second());
                 var sw = Stopwatch.StartNew();
                 long next = 0;
+                int fpsFrames = 0; long fpsMark = 0;
                 while (!token.IsCancellationRequested)
                 {
                     A800Native.a800_step();
+                    // fps counter for the status-indicator overlay (Faza 0.3)
+                    fpsFrames++;
+                    if (sw.ElapsedTicks - fpsMark >= Stopwatch.Frequency)
+                    {
+                        fpsMark = sw.ElapsedTicks;
+                        int fps = fpsFrames;
+                        fpsFrames = 0;
+                        Dispatcher.UIThread.Post(() => FpsText.Text = $"{fps} fps");
+                    }
                     // Marshal the native BGRA framebuffer into a managed buffer, then
                     // push the pixels + a repaint onto the UI thread.
                     int len = _stride * _height;
@@ -393,6 +444,9 @@ public partial class MainWindow : Window
 
     private void StopFrameLoop()
     {
+        RunLed.Fill = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x55));
+        RunStateText.Text = "STOP";
+        FpsText.Text = "";
         _cts?.Cancel();
         try { _frameTask?.Wait(500); } catch { /* task cancelled */ }
         _cts = null;
@@ -429,14 +483,208 @@ public partial class MainWindow : Window
     private void SendKey(Key key, KeyModifiers mods, bool down)
     {
         if (!_initialized) return;
+        if (HK.IsHotkey(key, mods)) return; // host hotkey — keep it out of the emulated Atari keyboard
         int scancode = AtariKeyMap.ToAtariScancode(key, mods);
         if (scancode >= 0)
             A800Native.a800_key(scancode, down);
     }
 
+    // ---- Settings persistence, hotkeys, indicators, screenshot ------
+
+    /// <summary>Best-effort "start in last used folder" for file pickers.
+    /// Returns null when unset, unknown to the platform, or the picker backend
+    /// does not support folder-by-path (then the OS picks the default).</summary>
+    private async Task<IStorageFolder?> StartFolderAsync(string? dir)
+    {
+        if (string.IsNullOrEmpty(dir)) return null;
+        var sp = TopLevel.GetTopLevel(this)?.StorageProvider;
+        if (sp == null) return null;
+        try { return await sp.TryGetFolderFromPathAsync(new Uri(dir)); }
+        catch { return null; }
+    }
+
+    /// <summary>Store the folder of a picked file as the new "last directory".</summary>
+    private static void RememberDirectory(string pickedFilePath, Action<string> setter)
+    {
+        setter(Path.GetDirectoryName(pickedFilePath) ?? "");
+        SettingsService.Save();
+    }
+
+    /// <summary>Push persisted settings into the freshly-initialised core. On a
+    /// fresh install they were just seeded from the core's defaults, so this is a no-op there.</summary>
+    private void ApplySettingsToCore()
+    {
+        var s = SettingsService.Current;
+        A800Native.a800_set_machine_type(s.MachineType);
+        A800Native.a800_set_tv_mode(s.TvMode);
+        A800Native.a800_set_memory_size(s.MemorySize);
+        for (int k = 0; k < 5; k++)
+            if (!string.IsNullOrEmpty(s.RomPaths[k])) A800Native.a800_set_rom_path(k, s.RomPaths[k]);
+
+        A800Native.a800_set_sound_enabled(s.SoundEnabled);
+        A800Native.a800_set_sound_muted(s.SoundMuted);
+        A800Native.a800_set_sound_volume(s.SoundVolume);
+        A800Native.a800_set_sound_rate(s.SoundRate);
+        A800Native.a800_set_sound_stereo(s.SoundStereo);
+        A800Native.a800_set_sound_digitized(s.SoundDigitized);
+
+        for (int p = 0; p < 4; p++) A800Native.a800_set_joy_autofire(p, s.JoyAutofire[p]);
+        A800Native.a800_set_joy_block_opposite(s.JoyBlockOpposite);
+        A800Native.a800_set_joy_multijoy(s.JoyMultijoy);
+        A800Native.a800_set_joy_5200_calib(s.Joy5200Min, s.Joy5200Center, s.Joy5200Max);
+
+        AtariKeyMap.ArrowMode = (AtariKeyMap.ArrowKeyMode)s.ArrowMode;
+    }
+
+    /// <summary>Copy the core-owned state (machine/sound/joystick/ROM/preset/
+    /// arrow mode) into the settings model — used to seed defaults on a fresh
+    /// install and to persist menu changes made outside the dialogs.</summary>
+    internal void SyncToSettings()
+    {
+        if (!_initialized) return;
+        var s = SettingsService.Current;
+        s.MachineType = A800Native.a800_get_machine_type();
+        s.TvMode = A800Native.a800_get_tv_mode();
+        s.MemorySize = A800Native.a800_get_memory_size();
+        for (int k = 0; k < 5; k++) s.RomPaths[k] = A800Native.a800_get_rom_path(k);
+        s.SoundEnabled = A800Native.a800_get_sound_enabled();
+        s.SoundMuted = A800Native.a800_get_sound_muted();
+        s.SoundVolume = A800Native.a800_get_sound_volume();
+        s.SoundRate = A800Native.a800_get_sound_rate();
+        s.SoundStereo = A800Native.a800_get_sound_stereo();
+        s.SoundDigitized = A800Native.a800_get_sound_digitized();
+        for (int p = 0; p < 4; p++) s.JoyAutofire[p] = A800Native.a800_get_joy_autofire(p);
+        s.JoyBlockOpposite = A800Native.a800_get_joy_block_opposite();
+        s.JoyMultijoy = A800Native.a800_get_joy_multijoy();
+        s.Joy5200Min = A800Native.a800_get_joy_5200_min();
+        s.Joy5200Center = A800Native.a800_get_joy_5200_center();
+        s.Joy5200Max = A800Native.a800_get_joy_5200_max();
+        s.PalettePreset = A800Native.a800_get_palette_preset();
+        s.ArrowMode = (int)AtariKeyMap.ArrowMode;
+    }
+
+    /// <summary>Restore the display options that live outside the core
+    /// (stretch/interpolation) plus the colour controls (no core getters).
+    /// Safe only after a800_init (the colour calls reach the core).</summary>
+    private void ApplyDisplaySettings()
+    {
+        var s = SettingsService.Current;
+        A800Native.a800_set_palette_preset(Math.Clamp(s.PalettePreset, 0, 2));
+        A800Native.a800_set_colours(s.ColourSaturation, s.ColourContrast, s.ColourBrightness, s.ColourGamma);
+        SetScreenStretch(s.StretchMode switch
+        { 1 => Stretch.Fill, 2 => Stretch.UniformToFill, _ => Stretch.Uniform });
+        SetScreenScaling(s.Interpolation == 1
+            ? BitmapInterpolationMode.HighQuality : BitmapInterpolationMode.None);
+    }
+
+    /// <summary>Warm (F5) / cold (Shift+F5) restart — replicates
+    /// ID_ATARI_WARMSTART / ID_ATARI_COLDSTART from the old accelerator table.</summary>
+    private void Reboot(bool cold)
+    {
+        if (!_initialized) return;
+        StopFrameLoop();
+        int rc = A800Native.a800_start(coldstart: cold);
+        if (rc != 0)
+        {
+            StartButton.IsEnabled = true;
+            StopButton.IsEnabled = false;
+            StatusText.Text = $"a800_start failed (code {rc})";
+            return;
+        }
+        StartFrameLoop();
+        StartButton.IsEnabled = false;
+        StopButton.IsEnabled = true;
+        StatusText.Text = cold ? "Cold start" : "Warm start";
+    }
+
+    /// <summary>F10 screenshot via a800_debug_save_screenshot (core PNG writer).</summary>
+    private void DoScreenshot()
+    {
+        if (!_initialized) return;
+        var s = SettingsService.Current;
+        var dir = string.IsNullOrEmpty(s.LastScreenshotDir)
+            ? Path.Combine(AppContext.BaseDirectory, "Screenshots") : s.LastScreenshotDir;
+        string path;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            path = Path.Combine(dir, $"atari800_{DateTime.Now:yyyyMMdd_HHmmss}.png");
+        }
+        catch { StatusText.Text = "Screenshot: cannot prepare the folder"; return; }
+        int rc = A800Native.a800_debug_save_screenshot(path);
+        if (rc != 0)
+        {
+            s.LastScreenshotDir = dir;
+            SettingsService.Save();
+            StatusText.Text = $"Screenshot saved: {path}";
+        }
+        else StatusText.Text = "Screenshot failed";
+    }
+
+    private void ApplyIndicators()
+    {
+        bool on = IndicatorsItem.IsChecked == true;
+        SettingsService.Current.ShowStatusIndicators = on;
+        IndicatorOverlay.IsVisible = on;
+    }
+
+    private void OnScreenshotClick(object? sender, RoutedEventArgs e) => DoScreenshot();
+
+    private void OnToggleIndicatorsClick(object? sender, RoutedEventArgs e)
+    {
+        ApplyIndicators();
+        SettingsService.Save();
+    }
+
+    // MainWindow doubles as the command sink for the hotkey table (Faza 0.2) —
+    // every KeyBinding carries its command id as CommandParameter.
+    bool ICommand.CanExecute(object? parameter) => true;
+    void ICommand.Execute(object? parameter) => RunCommand(parameter as string);
+    event EventHandler? ICommand.CanExecuteChanged { add { } remove { } }
+
+    /// <summary>Single entry point for all hotkeys (and their future menu
+    /// entries). Commands landing in later phases report their phase.</summary>
+    public void RunCommand(string? command)
+    {
+        switch (command)
+        {
+            case null: return;
+            case "warmstart": Reboot(cold: false); return;
+            case "coldstart": Reboot(cold: true); return;
+            case "screenshot": DoScreenshot(); return;
+            case "savestate": _ = SaveStateFlow(); return;
+            case "loadstate": _ = LoadStateFlow(); return;
+            case "indicators":
+                IndicatorsItem.IsChecked = !IndicatorsItem.IsChecked;
+                ApplyIndicators();
+                SettingsService.Save();
+                StatusText.Text = $"Status indicators {(IndicatorsItem.IsChecked == true ? "on" : "off")}";
+                return;
+            default:
+                string phase = HK.PlannedFor(command);
+                StatusText.Text = phase.Length > 0
+                    ? $"{HK.Label(command)} — planned for {phase}"
+                    : $"Unknown command: {command}";
+                return;
+        }
+    }
+
     private void OnClosing(object? sender, EventArgs e)
     {
         StopFrameLoop();
+        // Persist core-owned settings + the window geometry.
+        SyncToSettings();
+        var s = SettingsService.Current;
+        if (WindowState == Avalonia.Controls.WindowState.Normal)
+        {
+            s.WindowX = Position.X;
+            s.WindowY = Position.Y;
+            s.WindowWidth = Width;
+            s.WindowHeight = Height;
+            s.WindowMaximized = false;
+        }
+        else s.WindowMaximized = true; // keep the last normal bounds untouched
+        SettingsService.Save();
         if (_initialized)
         {
             A800Native.a800_shutdown();

@@ -31,6 +31,19 @@ public partial class SoundDialog : Window
         RateCombo.SelectionChanged        += (_, _) => ApplyRate();
         StereoCheck.IsCheckedChanged      += (_, _) => { if (!_loading) A800Native.a800_set_sound_stereo(StereoCheck.IsChecked == true); };
         DigitizedCheck.IsCheckedChanged   += (_, _) => { if (!_loading) A800Native.a800_set_sound_digitized(DigitizedCheck.IsChecked == true); };
+
+        // Faza 0.1: closing (X or Close) persists the live core values.
+        Closed += (_, _) =>
+        {
+            var s = SettingsService.Current;
+            s.SoundEnabled = A800Native.a800_get_sound_enabled();
+            s.SoundMuted = A800Native.a800_get_sound_muted();
+            s.SoundVolume = A800Native.a800_get_sound_volume();
+            s.SoundRate = A800Native.a800_get_sound_rate();
+            s.SoundStereo = A800Native.a800_get_sound_stereo();
+            s.SoundDigitized = A800Native.a800_get_sound_digitized();
+            SettingsService.Save();
+        };
     }
 
     private void OnLoaded(object? sender, EventArgs e)

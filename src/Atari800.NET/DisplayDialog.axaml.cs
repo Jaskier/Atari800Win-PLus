@@ -23,6 +23,13 @@ public partial class DisplayDialog : Window
         _owner = owner;
         InitializeComponent();
         Loaded += OnLoaded;
+        //closing (X or the Close button) persists the dialog's values.
+        Closed += (_, _) =>
+        {
+            var s = SettingsService.Current;
+            s.PalettePreset = A800Native.a800_get_palette_preset();
+            SettingsService.Save();
+        };
 
         StretchCombo.SelectionChanged += (_, _) => ApplyStretch();
         InterpCombo.SelectionChanged  += (_, _) => ApplyScaling();
@@ -40,10 +47,12 @@ public partial class DisplayDialog : Window
 
         PresetCombo.SelectedIndex = Math.Clamp(A800Native.a800_get_palette_preset(), 0, 2);
 
-        // Colour sliders default to 0 (the core's neutral adjustments); there
-        // is no a800_get_colours yet, so live values cannot be echoed back.
-        SatSlider.Value = 0; ConSlider.Value = 0; BriSlider.Value = 0; GamSlider.Value = 0;
-        SatValue.Text = "0.0"; ConValue.Text = "0.0"; BriValue.Text = "0.0"; GamValue.Text = "0.0";
+        // Colour adjustments live in the settings (the core has no getters for them).
+        var s = SettingsService.Current;
+        SatSlider.Value = s.ColourSaturation; ConSlider.Value = s.ColourContrast;
+        BriSlider.Value = s.ColourBrightness; GamSlider.Value = s.ColourGamma;
+        SatValue.Text = s.ColourSaturation.ToString("0.0"); ConValue.Text = s.ColourContrast.ToString("0.0");
+        BriValue.Text = s.ColourBrightness.ToString("0.0"); GamValue.Text = s.ColourGamma.ToString("0.0");
 
         _loading = false;
     }
@@ -81,6 +90,10 @@ public partial class DisplayDialog : Window
         BriValue.Text = BriSlider.Value.ToString("0.0");
         GamValue.Text = GamSlider.Value.ToString("0.0");
         A800Native.a800_set_colours(SatSlider.Value, ConSlider.Value, BriSlider.Value, GamSlider.Value);
+        // Remember for the next run — the core cannot be queried back.
+        var s = SettingsService.Current;
+        s.ColourSaturation = SatSlider.Value; s.ColourContrast = ConSlider.Value;
+        s.ColourBrightness = BriSlider.Value; s.ColourGamma = GamSlider.Value;
     }
 
     private void OnResetColoursClick(object? sender, RoutedEventArgs e)

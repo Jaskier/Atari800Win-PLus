@@ -220,4 +220,9 @@ internal static partial class A800Native
     [DllImport(Lib)]
     [return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool a800_get_sound_digitized();
+
+    /// <summary>Save the core's own screenshot (PNG, correct orientation) to
+    /// <paramref name="path"/>. Non-zero on success.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_debug_save_screenshot([MarshalAs(UnmanagedType.LPStr)] string path);
 }
