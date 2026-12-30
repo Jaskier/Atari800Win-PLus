@@ -244,4 +244,54 @@ internal static partial class A800Native
     /// <paramref name="path"/>. Non-zero on success.</summary>
     [DllImport(Lib)]
     internal static extern int a800_debug_save_screenshot([MarshalAs(UnmanagedType.LPStr)] string path);
+
+    // ---- Disk drives (Faza 2), drive 0-7 ----
+    /// <summary>0 off, 1 no disk, 2 read-only, 3 read-write.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_get_drive_status(int drive);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_drive_filename(int drive, System.Text.StringBuilder buf, int buflen);
+
+    [DllImport(Lib)]
+    internal static extern int a800_disk_dismount(int drive);
+
+    [DllImport(Lib)]
+    internal static extern int a800_drive_active(int drive);
+
+    [DllImport(Lib)]
+    internal static extern ulong a800_sectors_read();
+
+    [DllImport(Lib)]
+    internal static extern ulong a800_sectors_written();
+
+    [DllImport(Lib)]
+    internal static extern void a800_reset_sector_counters();
+
+    // ---- P: host-dir hard disks (Faza 2), slot 0-3 ----
+    [DllImport(Lib)]
+    internal static extern int a800_get_h_dir(int slot, System.Text.StringBuilder buf, int buflen);
+
+    [DllImport(Lib)]
+    internal static extern int a800_set_h_dir(int slot, [MarshalAs(UnmanagedType.LPStr)] string? dir);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_h_read_only();
+
+    [DllImport(Lib)]
+    internal static extern void a800_set_h_read_only(int on);
+
+    /// <summary>Mounted image path of a drive, or "" when no disk is in.</summary>
+    internal static string GetDriveFilename(int drive)
+    {
+        var sb = new System.Text.StringBuilder(1024);
+        return a800_get_drive_filename(drive, sb, sb.Capacity) != 0 ? sb.ToString() : "";
+    }
+
+    internal static string GetHDir(int slot)
+    {
+        var sb = new System.Text.StringBuilder(1024);
+        a800_get_h_dir(slot, sb, sb.Capacity);
+        return sb.ToString();
+    }
 }

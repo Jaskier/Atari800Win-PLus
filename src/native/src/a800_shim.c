@@ -38,6 +38,7 @@ File    : a800_shim.c
 #include "cfg.h"          /* CFG_*_filename decls + CFG_MatchTextParameter   */
 #include "esc.h"           /* ESC_enable_sio_patch + ESC_UpdatePatches        */
 #include "devices.h"       /* Devices_enable_{h,p,r}_patch                    */
+#include "sio.h"           /* SIO_Dismount, SIO_drive_status, SIO_filename     */
 
 #include <string.h>
 #include "miniaudio.h"    /* audio playback device (third_party/) */
@@ -529,6 +530,85 @@ int  a800_get_memory_size(void)              { return MEMORY_ram_size; }
 double a800_frames_per_second(void)          { return (Atari800_tv_mode == Atari800_TV_NTSC) ? Atari800_FPS_NTSC : Atari800_FPS_PAL; }
 
 unsigned long long a800_frames(void)    { return g_frames; }
+
+/* ---- Faza 2: disk drive status, activity and counters for the GUI ---- */
+
+/* Called from Atari800/src/sio.c SIO_ReadSector / SIO_WriteSector, once per
+   sector transfer attempt (unit is 0-based). */
+static unsigned long long g_drive_last_frame[SIO_MAX_DRIVES];
+static unsigned long long g_sectors_read, g_sectors_written;
+
+void PLATFORM_DiskActivity(int unit, int writing)
+{
+    if (unit < 0 || unit >= SIO_MAX_DRIVES) return;
+    g_drive_last_frame[unit] = g_frames;
+    if (writing) g_sectors_written++; else g_sectors_read++;
+}
+
+/* 1 while a transfer touched this drive within the last ~0.2 s. */
+int a800_drive_active(int drive)
+{
+    if (drive < 0 || drive >= SIO_MAX_DRIVES) return 0;
+    return (g_frames - g_drive_last_frame[drive] < 12) ? 1 : 0;
+}
+
+unsigned long long a800_sectors_read(void)    { return g_sectors_read; }
+unsigned long long a800_sectors_written(void) { return g_sectors_written; }
+void a800_reset_sector_counters(void)         { g_sectors_read = g_sectors_written = 0; }
+
+/* SIO_UnitStatus: 0 off, 1 no disk, 2 read-only, 3 read-write. */
+int a800_get_drive_status(int drive)
+{
+    if (drive < 0 || drive >= SIO_MAX_DRIVES) return 0;
+    return SIO_drive_status[drive];
+}
+
+/* Full image path when mounted, else "". Returns 1 when a disk is in. */
+int a800_get_drive_filename(int drive, char *buf, int buflen)
+{
+    if (drive < 0 || drive >= SIO_MAX_DRIVES || buf == NULL || buflen <= 0) return 0;
+    buf[0] = '\0';
+    if (SIO_drive_status[drive] != SIO_READ_ONLY && SIO_drive_status[drive] != SIO_READ_WRITE)
+        return 0;
+    strncpy(buf, SIO_filename[drive], buflen - 1);
+    buf[buflen - 1] = '\0';
+    return 1;
+}
+
+int a800_disk_dismount(int drive)
+{
+    if (drive < 0 || drive >= SIO_MAX_DRIVES) return 0;
+    /* Disable (drive OFF), not just eject: an existing drive without a disk
+       makes the OS show BOOT ERROR instead of booting the next drive/BASIC.
+       Atari800Win PLus ejected to Off for the same reason. Re-attach re-enables. */
+    SIO_DisableDrive(drive + 1); /* core is 1-based here */
+    return 1;
+}
+
+/* ---- Host-dir hard disks (devices.c) ---- */
+
+int a800_get_h_dir(int slot, char *buf, int buflen)
+{
+    if (slot < 0 || slot >= 4 || buf == NULL || buflen <= 0) return 0;
+    strncpy(buf, Devices_atari_h_dir[slot], buflen - 1);
+    buf[buflen - 1] = '\0';
+    return buf[0] != '\0';
+}
+
+/* dir == NULL or "" removes the slot. */
+int a800_set_h_dir(int slot, const char *dir)
+{
+    if (slot < 0 || slot >= 4) return 0;
+    if (dir == NULL) dir = "";
+    strncpy(Devices_atari_h_dir[slot], dir, FILENAME_MAX - 1);
+    Devices_atari_h_dir[slot][FILENAME_MAX - 1] = '\0';
+    Devices_h_current_dir[slot][0] = '\0';
+    Devices_H_CloseAll(); /* open files may point at the old dir */
+    return 1;
+}
+
+int a800_get_h_read_only(void) { return Devices_h_read_only; }
+void a800_set_h_read_only(int on) { Devices_h_read_only = on ? 1 : 0; }
 bool a800_is_running(void)              { return g_ready; }
 
 void a800_shutdown(void)
@@ -584,6 +664,18 @@ A800_API int a800_debug_pokey(void)
 int a800_open_file(const char *path, bool reboot, int diskno, bool readonly)
 {
     if (path == NULL || path[0] == '\0') return AFILE_ERROR;
+    /* Mounting before the first Start used to silently lose the disk:
+       Atari800_Initialise (run by the first a800_start) calls SIO_Initialise,
+       which sets every drive to SIO_OFF. Initialise the core here so the
+       mount survives; a800_start skips its one-time init when g_machine_init
+       is already set. */
+    if (g_ready && !g_machine_init)
+    {
+        int argc = 1;
+        char *argv[1] = { (char *)"atari800" };
+        if (Atari800_Initialise(&argc, argv))
+            g_machine_init = true;
+    }
     return AFILE_OpenFile(path, reboot ? 1 : 0, diskno, readonly ? 1 : 0);
 }
 

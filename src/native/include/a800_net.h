@@ -173,6 +173,25 @@ A800_API bool a800_get_joy_multijoy(void);
    default: on. */
 A800_API void a800_set_joy_block_opposite(bool on);
 A800_API bool a800_get_joy_block_opposite(void);
+
+/* Status: 0 off, 1 no disk, 2 read-only, 3 read-write. */
+A800_API int  a800_get_drive_status(int drive);
+/* Full image path when a disk is in; returns 1 when mounted, 0 when not. */
+A800_API int  a800_get_drive_filename(int drive, char *buf, int buflen);
+/* Ejects the disk (drive becomes "no disk"/"off" as before). */
+A800_API int  a800_disk_dismount(int drive);
+/* 1 while the drive did a sector transfer within the last ~0.2 s. */
+A800_API int  a800_drive_active(int drive);
+A800_API unsigned long long a800_sectors_read(void);
+A800_API unsigned long long a800_sectors_written(void);
+A800_API void a800_reset_sector_counters(void);
+
+/* ---- P: host-dir hard disks. slot: 0-3. ---- */
+A800_API int  a800_get_h_dir(int slot, char *buf, int buflen);
+/* dir == NULL or "" removes the slot. */
+A800_API int  a800_set_h_dir(int slot, const char *dir);
+A800_API int  a800_get_h_read_only(void);
+A800_API void a800_set_h_read_only(int on);
 /* 5200 analog-stick calibration thresholds, each clamped to 0-255 and kept
    ordered (min < center < max). Only meaningful on the 5200 machine. */
 A800_API void a800_set_joy_5200_calib(int min, int center, int max);

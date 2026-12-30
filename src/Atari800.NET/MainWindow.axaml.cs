@@ -62,6 +62,7 @@ public partial class MainWindow : Window, ICommand
         // Menu/focus must never steal keys from the emulated machine: capture
         // KeyDown in the tunnel before Menu can use arrows for focus navigation.
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
+        BuildAttachMenu();
         // Old Win+ behaviour: losing focus pauses the running machine; it never
         // resumes itself (the user un-pauses with F9 / the menu).
         Deactivated += (_, _) =>
@@ -103,6 +104,27 @@ public partial class MainWindow : Window, ICommand
         ApplySettingsToCore();
         ApplyDisplaySettings();
 
+        // Re-mount the disks and hard-disk dirs saved at the end of the last
+        // session (Disk drives.. / Hard disks.. windows).
+        var st = SettingsService.Current;
+        int restored = 0;
+        if (st.DiskPaths != null)
+            for (int d = 0; d < 8 && d < st.DiskPaths.Length; d++)
+            {
+                var p = st.DiskPaths[d];
+                if (string.IsNullOrEmpty(p) || !File.Exists(p)) continue;
+                bool ro = st.DiskReadOnly != null && d < st.DiskReadOnly.Length && st.DiskReadOnly[d];
+                if (A800Native.a800_open_file(p, false, d + 1, ro) > 0) restored++;
+            }
+        if (st.HddDirs != null)
+            for (int i = 0; i < 4 && i < st.HddDirs.Length; i++)
+            {
+                var dir = st.HddDirs[i];
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) A800Native.a800_set_h_dir(i, dir);
+            }
+        A800Native.a800_set_h_read_only(st.HddReadOnly ? 1 : 0);
+        A800Native.a800_set_h_patch(st.HddPatch);
+
         // Pre-render one frame so the window isn't black before Start.
         A800Native.a800_step();
         _bitmap = new WriteableBitmap(new PixelSize(_width, _height), new Vector(96, 96), PixelFormat.Bgra8888);
@@ -135,7 +157,8 @@ public partial class MainWindow : Window, ICommand
         {
             StartButton.IsEnabled = true;
             ResetButton.IsEnabled = true;
-            StatusText.Text = $"Ready — {_width}x{_height} @ {romDir}";
+            StatusText.Text = $"Ready — {_width}x{_height} @ {romDir}" +
+                (restored > 0 ? $" · {restored} disk(s) restored" : "");
         }
         else
         {
@@ -400,13 +423,73 @@ public partial class MainWindow : Window, ICommand
         SettingsService.Current.Interpolation = mode == BitmapInterpolationMode.HighQuality ? 1 : 0;
     }
 
+    // ---- disk drives (Faza 2) ------------------------------------------------
+
+    private DiskDrivesDialog? _diskDrives;
+    private HardDisksDialog? _hardDisks;
+
+    private void BuildAttachMenu()
+    {
+        for (int n = 1; n <= 8; n++)
+        {
+            int drive = n;
+            var mi = new MenuItem
+            {
+                Header = $"Drive {n}",
+                InputGesture = new KeyGesture(Key.D1 + (n - 1), KeyModifiers.Alt),
+            };
+            mi.Click += (_, _) => _ = MountFileAsync($"Attach disk to drive {drive}",
+                DiskDrivesDialog.DiskPatterns, reboot: false, diskno: drive);
+            AttachDriveMenu.Items.Add(mi);
+        }
+    }
+
+    /// <summary>File-picker + mount for drive 0-7, remembering the last disk folder.</summary>
+    internal Task AttachDiskToDrive(int drive0)
+        => MountFileAsync($"Attach disk to drive {drive0 + 1}", DiskDrivesDialog.DiskPatterns, reboot: false, diskno: drive0 + 1);
+
+    private void OnDiskDrivesClick(object? sender, RoutedEventArgs e)
+    {
+        if (_diskDrives != null) { _diskDrives.Activate(); return; }
+        _diskDrives = new DiskDrivesDialog();
+        _diskDrives.Closed += (_, _) => _diskDrives = null;
+        _diskDrives.Show(this);
+    }
+
+    private void OnHardDisksClick(object? sender, RoutedEventArgs e)
+    {
+        if (_hardDisks != null) { _hardDisks.Activate(); return; }
+        _hardDisks = new HardDisksDialog();
+        _hardDisks.Closed += (_, _) => _hardDisks = null;
+        _hardDisks.Show(this);
+    }
+
+    private void OnEjectAllClick(object? sender, RoutedEventArgs e) => EjectAllDisks();
+
+    private void EjectAllDisks()
+    {
+        for (int d = 0; d < 8; d++) A800Native.a800_disk_dismount(d);
+        StatusText.Text = "All disks ejected";
+    }
+
+    /// <summary>Used by the Boot button in DiskDrivesDialog.</summary>
+    public void RequestReboot(bool cold) => Reboot(cold);
+
+    private void UpdateDriveIndicators(int ledMask, ulong sectorsRead, ulong sectorsWritten)
+    {
+        string leds = "";
+        for (int d = 0; d < 8; d++)
+            if ((ledMask & (1 << d)) != 0) leds += $"D{d + 1} ";
+        DriveActivityText.Text = leds.TrimEnd();
+        SectorCountText.Text = $"S {sectorsRead}/{sectorsWritten}";
+    }
+
     // ---- file dialogs (#21): open/save/load via StorageProvider ----------
 
     private static readonly string[] RomPatterns =
         { "*.rom", "*.bin", "*.osa", "*.osb", "*.xel", "*.xex", "*.atr", "*.xfd", "*.car", "*.a52", "*.atx", "*.pro" };
 
-    private async Task MountFileAsync(string title, string[] patterns, bool reboot, int diskno)
-    {
+    private async Task MountFileAsync(string title, string[] patterns, bool reboot, int diskno)    {
         var topLevel = TopLevel.GetTopLevel(this);
         if (topLevel == null) return;
         var options = new FilePickerOpenOptions
@@ -414,12 +497,12 @@ public partial class MainWindow : Window, ICommand
             Title = title,
             AllowMultiple = false,
             FileTypeFilter = new[] { new FilePickerFileType(title) { Patterns = patterns } },
-            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastRomDir)
+            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastDiskDir)
         };
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(options);
         if (files.Count == 0) return;
         var path = files[0].Path.LocalPath;
-        RememberDirectory(path, d => SettingsService.Current.LastRomDir = d);
+        RememberDirectory(path, d => SettingsService.Current.LastDiskDir = d);
         int result = A800Native.a800_open_file(path, reboot, diskno, false);
         StatusText.Text = result > 0
             ? $"Mounted {Path.GetFileName(path)} (type {result})"
@@ -556,6 +639,16 @@ public partial class MainWindow : Window, ICommand
                         fpsFrames = 0;
                         Dispatcher.UIThread.Post(() => FpsText.Text = $"{fps} fps");
                     }
+                    // drive activity + sector counters for the status bar (Faza 2)
+                    if (fpsFrames % 8 == 0)
+                    {
+                        int leds = 0;
+                        for (int d = 0; d < 8; d++)
+                            if (A800Native.a800_drive_active(d) != 0) leds |= 1 << d;
+                        ulong secR = A800Native.a800_sectors_read();
+                        ulong secW = A800Native.a800_sectors_written();
+                        Dispatcher.UIThread.Post(() => UpdateDriveIndicators(leds, secR, secW));
+                    }
                     // Marshal the native BGRA framebuffer into a managed buffer, then
                     // push the pixels + a repaint onto the UI thread.
                     int len = _stride * _height;
@@ -651,7 +744,8 @@ public partial class MainWindow : Window, ICommand
     /// <summary>Best-effort "start in last used folder" for file pickers.
     /// Returns null when unset, unknown to the platform, or the picker backend
     /// does not support folder-by-path (then the OS picks the default).</summary>
-    private async Task<IStorageFolder?> StartFolderAsync(string? dir)
+    /// <summary>Persisted "last folder" resolution for storage pickers.</summary>
+    internal async Task<IStorageFolder?> StartFolderAsync(string? dir)
     {
         if (string.IsNullOrEmpty(dir)) return null;
         var sp = TopLevel.GetTopLevel(this)?.StorageProvider;
@@ -815,6 +909,16 @@ public partial class MainWindow : Window, ICommand
             case "screenshot": DoScreenshot(); return;
             case "savestate": _ = SaveStateFlow(); return;
             case "loadstate": _ = LoadStateFlow(); return;
+            case "detachdisks": EjectAllDisks(); return;
+            case "disk1": case "disk2": case "disk3": case "disk4":
+            case "disk5": case "disk6": case "disk7": case "disk8":
+                int dn = command[^1] - '0';
+                _ = MountFileAsync($"Attach disk to drive {dn}", DiskDrivesDialog.DiskPatterns,
+                    reboot: false, diskno: dn);
+                return;
+            case "turndisk":
+                StatusText.Text = "Turn disk: flipping disk sides is not supported by this core";
+                return;
             case "indicators":
                 IndicatorsItem.IsChecked = !IndicatorsItem.IsChecked;
                 ApplyIndicators();
@@ -845,6 +949,26 @@ public partial class MainWindow : Window, ICommand
             s.WindowMaximized = false;
         }
         else s.WindowMaximized = true; // keep the last normal bounds untouched
+
+        // Remember the Disk drives.. / Hard disks.. configuration for the next run.
+        if (_initialized)
+        {
+            var paths = new string[8];
+            var ros = new bool[8];
+            for (int d = 0; d < 8; d++)
+            {
+                int drvSt = A800Native.a800_get_drive_status(d); // 2 RO / 3 RW = mounted
+                paths[d] = drvSt is 2 or 3 ? A800Native.GetDriveFilename(d) : "";
+                ros[d] = drvSt == 2;
+            }
+            s.DiskPaths = paths;
+            s.DiskReadOnly = ros;
+            var hdirs = new string[4];
+            for (int i = 0; i < 4; i++) hdirs[i] = A800Native.GetHDir(i); // "Off"/"" = empty slot
+            s.HddDirs = hdirs;
+            s.HddReadOnly = A800Native.a800_get_h_read_only() != 0;
+            s.HddPatch = A800Native.a800_get_h_patch();
+        }
         SettingsService.Save();
         if (_initialized)
         {

@@ -16,6 +16,11 @@
         <MenuItem Header="Open Cartridge..." Click="OnOpenCartClick" />
         <MenuItem Header="Open Disk..." Click="OnOpenDiskClick" />
         <Separator />
+        <MenuItem Header="Disk drives..." Click="OnDiskDrivesClick" />
+        <MenuItem Header="Hard disks..." Click="OnHardDisksClick" />
+        <MenuItem x:Name="AttachDriveMenu" Header="Attach to drive" />
+        <MenuItem Header="Eject all disks" Click="OnEjectAllClick" InputGesture="Alt+0" />
+        <Separator />
         <MenuItem Header="_Save State..." Click="OnSaveStateClick" InputGesture="Ctrl+S" />
         <MenuItem Header="_Load State..." Click="OnLoadStateClick" InputGesture="Ctrl+L" />
         <Separator />
@@ -105,6 +110,9 @@
             <TextBlock x:Name="RunStateText" Text="STOP" FontSize="11" VerticalAlignment="Center" />
           </StackPanel>
           <TextBlock x:Name="FpsText" Text="" FontSize="11" VerticalAlignment="Center" />
+          <TextBlock x:Name="DriveActivityText" Text="" FontSize="11" Foreground="#E05050"
+                     VerticalAlignment="Center" MinWidth="48" />
+          <TextBlock x:Name="SectorCountText" Text="" FontSize="11" VerticalAlignment="Center" />
         </StackPanel>
         <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="Not started" />
       </DockPanel>

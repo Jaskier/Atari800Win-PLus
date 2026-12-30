@@ -25,6 +25,14 @@ public class AppSettings
     public string LastStateDir { get; set; } = "";
     public string LastScreenshotDir { get; set; } = "";
 
+    // Disk / hard-disk configuration from the Disk drives.. and Hard disks..
+    // windows: saved on exit, re-mounted on the next launch (Faza 2).
+    public string[] DiskPaths { get; set; } = new string[8];
+    public bool[] DiskReadOnly { get; set; } = new bool[8];
+    public string[] HddDirs { get; set; } = new string[4];
+    public bool HddReadOnly { get; set; } = true;
+    public int HddPatch { get; set; }
+
     // ---- display (values the core has no getters for are stored here) ----
     public int StretchMode { get; set; }        // 0 Uniform, 1 Fill, 2 UniformToFill
     public int Interpolation { get; set; }      // 0 None, 1 HighQuality

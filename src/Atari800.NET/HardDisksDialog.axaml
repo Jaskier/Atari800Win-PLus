@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.HardDisksDialog"
+        Title="Hard disks"
+        Width="640" Height="330"
+        MinWidth="580" MinHeight="320"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="14"
+                Margin="0,10,0,0" VerticalAlignment="Center">
+      <CheckBox x:Name="ReadOnlyCheck" Content="All drives read-only" />
+      <CheckBox x:Name="HPatchCheck" Content="H: patch enabled" />
+      <Button Content="Close" Click="OnCloseClick" HorizontalAlignment="Right" Margin="24,0,0,0" />
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Top" Text="Host directories as disk drives (H1: - H4:)"
+               FontWeight="Bold" FontSize="14" Margin="0,0,0,6" />
+    <Grid x:Name="DirRows" ColumnDefinitions="40,*,80,80" />
+  </DockPanel>
+</Window>

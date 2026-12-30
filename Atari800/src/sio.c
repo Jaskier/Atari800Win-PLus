@@ -646,6 +646,9 @@ static int SeekSector(int unit, int sector)
 }
 
 /* Unit counts from zero up */
+/* a800net: per-sector activity notification for the GUI (implemented in a800_shim.c) */
+extern void PLATFORM_DiskActivity(int unit, int writing);
+
 int SIO_ReadSector(int unit, int sector, UBYTE *buffer)
 {
 	int size;
@@ -657,6 +660,7 @@ int SIO_ReadSector(int unit, int sector, UBYTE *buffer)
 		return 0;
 	if (disk[unit] == NULL)
 		return 'N';
+	PLATFORM_DiskActivity(unit, 0);
 	if (sector <= 0 || sector > sectorcount[unit])
 		return 'E';
 	SIO_last_op = SIO_LAST_READ;
@@ -834,6 +838,7 @@ int SIO_WriteSector(int unit, int sector, const UBYTE *buffer)
 		return 0;
 	if (disk[unit] == NULL)
 		return 'N';
+	PLATFORM_DiskActivity(unit, 1);
 	if (SIO_drive_status[unit] != SIO_READ_WRITE || sector <= 0 || sector > sectorcount[unit])
 		return 'E';
 	SIO_last_op = SIO_LAST_WRITE;
