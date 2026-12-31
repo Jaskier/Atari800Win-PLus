@@ -63,6 +63,12 @@ public partial class MainWindow : Window, ICommand
         // Menu/focus must never steal keys from the emulated machine: capture
         // KeyDown in the tunnel before Menu can use arrows for focus navigation.
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Layout-produced characters (AltGr, IME, non-US keyboards) arrive as TextInput;
+        // physical-key injection above stays for US positions (Faza 4, item 23).
+        AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
+        // Delta-mode mouse capture (no OS warp): pointer is captured to the Window, so
+        // moves past the Image still arrive — accumulate them at the window level.
+        AddHandler(PointerMovedEvent, OnPointerMovedDeltaTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
         BuildAttachMenu();
         // Old Win+ behaviour: losing focus pauses the running machine; it never
         // resumes itself (the user un-pauses with F9 / the menu).
@@ -797,8 +803,8 @@ public partial class MainWindow : Window, ICommand
                         // Physical gamepads -> Atari ports (mapping set in Joystick dialog).
                         int gs0 = SettingsService.Current.JoyPort0Stick;
                         int gs1 = SettingsService.Current.JoyPort1Stick;
-                        A800Native.a800_set_joystick(0, gs0 < 0 ? (byte)0xFF : WinmmJoystick.ReadMask(gs0));
-                        A800Native.a800_set_joystick(1, gs1 < 0 ? (byte)0xFF : WinmmJoystick.ReadMask(gs1));
+                        A800Native.a800_set_joystick(0, gs0 < 0 ? (byte)0xFF : Gamepad.ReadMask(gs0));
+                        A800Native.a800_set_joystick(1, gs1 < 0 ? (byte)0xFF : Gamepad.ReadMask(gs1));
                     }
                     // Mouse capture: the OS cursor's offset from the screen centre
                     // is this frame's movement (re-centred below).
@@ -897,14 +903,41 @@ public partial class MainWindow : Window, ICommand
         var (key, mods) = (e.Key, e.KeyModifiers);
         if (mods.HasFlag(KeyModifiers.Alt)) return; // menu accelerators (Alt+F, Alt+F10)
         if (HK.IsHotkey(key, mods)) return;
+        // Console keys steal F1-F3 from the ATASCII table (matches Win+ behaviour);
+        // release rides on the non-tunnelled KeyUp -> SendKey(down: false).
+        int consol = key switch { Key.F1 => 4, Key.F2 => 2, Key.F3 => 1, _ => 0 };
+        if (consol != 0)
+        {
+            A800Native.a800_consol(consol, true);
+            e.Handled = true;
+            return;
+        }
         int code = AtariKeyMap.ToAtariScancode(key, mods);
         if (code < 0) return;
+        _lastPhysicalCode = code; // lets OnTextInputTunnel skip the duplicate character
         A800Native.a800_key(code, true);
         e.Handled = true; // do not let Menu treat arrows as focus navigation
     }
 
+    private int _lastPhysicalCode = -1;
+
+    private void OnTextInputTunnel(object? sender, Avalonia.Input.TextInputEventArgs e)
+    {
+        if (!_initialized || e.Text == null) return;
+        if (this.FocusManager.GetFocusedElement() is MenuItem) return;
+        foreach (var ch in e.Text)
+        {
+            int code = AtariKeyMap.FromChar(ch);
+            if (code < 0 || code == _lastPhysicalCode) continue; // already injected via KeyDown
+            A800Native.a800_key(code, true);
+            A800Native.a800_key(code, false);
+            e.Handled = true;
+        }
+    }
+
     private void SendKey(Key key, KeyModifiers mods, bool down)
     {
+        if (!down) _lastPhysicalCode = -1; // TextInput for this keystroke is done
         if (!_initialized) return;
         if (HK.IsHotkey(key, mods)) return; // host hotkey — keep it out of the emulated Atari keyboard
         // Atari console keys (OPTION/SELECT/START) are not ATASCII — they drive the CONSOL register.
@@ -928,8 +961,15 @@ public partial class MainWindow : Window, ICommand
     // ---- Mouse capture (Faza 4, item 20) -------------------------------
 
     private bool _mouseCaptured;
-    private Win32Mouse.POINT _cursorRestorePos;
+    private PixelPoint _cursorRestorePos;
     private PixelPoint _mouseCenter; // screen-image centre, physical pixels
+    // Fallback when the OS gives no pointer warp (Wayland): relative Avalonia deltas.
+    // shortcut: no re-centring, motion clamps at the window edge; upgrade to raw-input
+    // portals when Avalonia exposes pointer warp everywhere.
+    private bool _deltaMode;
+    private Point _relLast;
+    private bool _relHasLast;
+    private int _relDx, _relDy;
 
     private void ToggleMouseCapture()
     {
@@ -950,25 +990,35 @@ public partial class MainWindow : Window, ICommand
     private void SetMouseCaptured(bool on)
     {
         if (_mouseCaptured == on) return;
-        if (on && (!_initialized || _cts == null || !OperatingSystem.IsWindows())) return;
+        if (on && (!_initialized || _cts == null)) return;
         _mouseCaptured = on;
         // Core-side gate: input.c drops all mouse state without IS_CAPTURE_MOUSE.
         A800Native.a800_set_mouse_capture(on ? 1 : 0);
         ScreenImage.Cursor = on ? new Avalonia.Input.Cursor(StandardCursorType.None) : Cursor.Default;
+        _deltaMode = false; _relHasLast = false; _relDx = _relDy = 0;
         if (on)
         {
-            Win32Mouse.GetCursorPos(out _cursorRestorePos);
             TrackMouseCenter();
-            Win32Mouse.SetCursorPos(_mouseCenter.X, _mouseCenter.Y);
+            if (PointerWarp.Available)
+            {
+                PointerWarp.TryGetPos(out int rx, out int ry);
+                _cursorRestorePos = new PixelPoint(rx, ry);
+                PointerWarp.Warp(_mouseCenter.X, _mouseCenter.Y);
+            }
+            else _deltaMode = true; // Wayland etc. — Avalonia relative motion instead
         }
         else
         {
             A800Native.a800_mouse_button(0, 0);
             A800Native.a800_mouse_button(1, 0);
-            if (OperatingSystem.IsWindows())
-                Win32Mouse.SetCursorPos(_cursorRestorePos.X, _cursorRestorePos.Y);
+            // no pointer capture in Avalonia 12 — delta mode tracks while the pointer is
+            // over the window; motion clamps at the edge (see _deltaMode shortcut note)
+            if (PointerWarp.Available)
+                PointerWarp.Warp(_cursorRestorePos.X, _cursorRestorePos.Y);
         }
-        StatusText.Text = on ? "Mouse captured - F12 releases" : "Mouse released";
+        StatusText.Text = on
+            ? _deltaMode ? "Mouse captured (relative mode) - F12 releases" : "Mouse captured - F12 releases"
+            : "Mouse released";
     }
 
     /// <summary>Screen-image centre in physical screen pixels (UI thread only).</summary>
@@ -979,17 +1029,30 @@ public partial class MainWindow : Window, ICommand
     /// cursor has from the centre is the movement of this frame; re-centre after.</summary>
     private void PollMouseCapture()
     {
-        if (!Win32Mouse.GetCursorPos(out var p)) return;
-        int dx = p.X - _mouseCenter.X;
-        int dy = p.Y - _mouseCenter.Y;
+        if (_deltaMode)
+        {
+            int ddx = _relDx, ddy = _relDy;
+            _relDx = _relDy = 0;
+            if (ddx != 0 || ddy != 0) A800Native.a800_mouse_move(ddx, ddy);
+            return;
+        }
+        if (!PointerWarp.TryGetPos(out var px, out var py)) return;
+        int dx = px - _mouseCenter.X;
+        int dy = py - _mouseCenter.Y;
         if (dx != 0 || dy != 0)
         {
             A800Native.a800_mouse_move(dx, dy);
-            Win32Mouse.SetCursorPos(_mouseCenter.X, _mouseCenter.Y);
+            PointerWarp.Warp(_mouseCenter.X, _mouseCenter.Y);
         }
     }
 
-    private void OnScreenPointerPressed(object? sender, PointerPressedEventArgs e) => ScreenMouseButton(e);
+    private void OnScreenPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        // Keep receiving moves past the window edge while grabbing without warp.
+        // Delta mode has no OS capture API in Avalonia 12 — window-level PointerMoved
+        // tunnel accumulates while the pointer is inside the window.
+        ScreenMouseButton(e);
+    }
     private void OnScreenPointerReleased(object? sender, PointerReleasedEventArgs e) => ScreenMouseButton(e);
 
     /// <summary>Sync both mouse-button bits to the current pressed state while
@@ -1003,10 +1066,22 @@ public partial class MainWindow : Window, ICommand
         e.Handled = true;
     }
 
+    private void OnPointerMovedDeltaTunnel(object? sender, PointerEventArgs e)
+    {
+        if (!_mouseCaptured || !_deltaMode) return;
+        var pos = e.GetPosition(ScreenImage);
+        if (_relHasLast) { _relDx += (int)(pos.X - _relLast.X); _relDy += (int)(pos.Y - _relLast.Y); }
+        _relLast = pos; _relHasLast = true;
+    }
+
     private void OnScreenPointerMoved(object? sender, PointerEventArgs e)
     {
-        // Window may have moved/resized between frames — keep the centre fresh.
-        if (_mouseCaptured) TrackMouseCenter();
+        if (!_mouseCaptured) return;
+        if (!_deltaMode)
+        {
+            // Window may have moved/resized between frames — keep the centre fresh.
+            TrackMouseCenter();
+        }
     }
 
     // ---- Settings persistence, hotkeys, indicators, screenshot ------

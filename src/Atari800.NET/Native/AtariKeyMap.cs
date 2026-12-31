@@ -153,6 +153,50 @@ internal static class AtariKeyMap
         return code;
     }
 
+    /// <summary>Unicode char -> AKEY (US-layout symbol position), for TextInput so any
+    /// keyboard layout can type. ATASCII has no national letters, so Latin diacritics are
+    /// folded to their base letter (ą->a) — same approximation as the old PL keyset.
+    /// Returns <see cref="AKEY_NONE"/> when there is no Atari equivalent.</summary>
+    public static int FromChar(char ch)
+    {
+        if (ch > 127)
+        {
+            var decomposed = ch.ToString().Normalize(System.Text.NormalizationForm.FormD);
+            ch = '\0';
+            foreach (var t in decomposed)
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(t) != System.Globalization.UnicodeCategory.NonSpacingMark)
+                    { ch = t; break; }
+            if (ch > 127) return AKEY_NONE;
+        }
+        var (key, mods) = ch switch
+        {
+            >= 'a' and <= 'z' => ((Key)(Key.A + (ch - 'a')), (KeyModifiers)0),
+            >= 'A' and <= 'Z' => ((Key)(Key.A + (ch - 'A')), KeyModifiers.Shift),
+            >= '0' and <= '9' => ((Key)(Key.D0 + (ch - '0')), (KeyModifiers)0),
+            '!' => (Key.D1, KeyModifiers.Shift), '@' => (Key.D2, KeyModifiers.Shift),
+            '#' => (Key.D3, KeyModifiers.Shift), '$' => (Key.D4, KeyModifiers.Shift),
+            '%' => (Key.D5, KeyModifiers.Shift), '^' => (Key.D6, KeyModifiers.Shift),
+            '&' => (Key.D7, KeyModifiers.Shift), '*' => (Key.D8, KeyModifiers.Shift),
+            '(' => (Key.D9, KeyModifiers.Shift), ')' => (Key.D0, KeyModifiers.Shift),
+            ' ' => (Key.Space, (KeyModifiers)0), '\r' => (Key.Enter, (KeyModifiers)0),
+            '\b' => (Key.Back, (KeyModifiers)0), '\t' => (Key.Tab, (KeyModifiers)0),
+            '\x1b' => (Key.Escape, (KeyModifiers)0),
+            '-' => (Key.OemMinus, (KeyModifiers)0), '_' => (Key.OemMinus, KeyModifiers.Shift),
+            '=' => (Key.OemPlus, (KeyModifiers)0), '+' => (Key.OemPlus, KeyModifiers.Shift),
+            '[' => (Key.OemOpenBrackets, (KeyModifiers)0), '{' => (Key.OemOpenBrackets, KeyModifiers.Shift),
+            ']' => (Key.OemCloseBrackets, (KeyModifiers)0), '}' => (Key.OemCloseBrackets, KeyModifiers.Shift),
+            ';' => (Key.OemSemicolon, (KeyModifiers)0), ':' => (Key.OemSemicolon, KeyModifiers.Shift),
+            '\'' => (Key.OemQuotes, (KeyModifiers)0), '"' => (Key.OemQuotes, KeyModifiers.Shift),
+            ',' => (Key.OemComma, (KeyModifiers)0), '<' => (Key.OemComma, KeyModifiers.Shift),
+            '.' => (Key.OemPeriod, (KeyModifiers)0), '>' => (Key.OemPeriod, KeyModifiers.Shift),
+            '/' => (Key.OemQuestion, (KeyModifiers)0), '?' => (Key.OemQuestion, KeyModifiers.Shift),
+            '\\' => (Key.OemBackslash, (KeyModifiers)0), '|' => (Key.OemBackslash, KeyModifiers.Shift),
+            '`' => (Key.OemTilde, (KeyModifiers)0), '~' => (Key.OemTilde, KeyModifiers.Shift),
+            _ => (Key.None, (KeyModifiers)0),
+        };
+        return key == Key.None ? AKEY_NONE : ToAtariScancode(key, mods);
+    }
+
     /// <summary>Mode-dependent arrow-key mapping (see <see cref="ArrowKeyMode"/>).
     /// Returns the final code including any Shift/Ctrl bit, or <see cref="AKEY_NONE"/>.</summary>
     static int ArrowCode(Key key, KeyModifiers mods)
