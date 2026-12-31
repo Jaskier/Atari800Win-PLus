@@ -1,0 +1,23 @@
+// Ported to SkSL from CrossVR/emulator-shaders (quilez.shader, after Iñigo Quílez
+// "Improved texture interpolation"). Needs a LINEAR filtered source tap -> imageLinear child;
+// ScreenShader passes the same SKImage twice, once per filter mode.
+uniform shader imageLinear;  // linear-filtered source framebuffer
+uniform float2 srcSize;
+uniform float2 dstSize;
+
+float4 getTexel(float2 p)
+{
+    p = p * srcSize + float2(0.5, 0.5);
+    float2 i = floor(p);
+    float2 f = p - i;
+    f = f * f * f * (f * (f * 6.0 - float2(15.0, 15.0)) + float2(10.0, 10.0));
+    p = i + f;
+    p = (p - float2(0.5, 0.5)) / srcSize;
+    return imageLinear.eval(p);
+}
+
+float4 main(float2 c)
+{
+    float2 uv = c * srcSize / dstSize;
+    return getTexel(uv);
+}
