@@ -62,6 +62,9 @@ public class AppSettings
 
     // ---- keyboard / UI ----
     public int ArrowMode { get; set; }
+    /// <summary>Keyboard template: file name in &lt;exe&gt;\Keyboard\ (or empty / the built-in name).</summary>
+    public string KeyboardTemplateFile { get; set; } = "";
+    public bool UseKeyboardTemplate { get; set; }
     public bool ShowStatusIndicators { get; set; } = true;
     public bool FullSpeed { get; set; }
     public bool PauseOnDeactivated { get; set; } = true;

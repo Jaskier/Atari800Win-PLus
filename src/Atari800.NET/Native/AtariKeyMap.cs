@@ -83,7 +83,19 @@ internal static class AtariKeyMap
     /// has no Atari equivalent (unmapped keys, or a bare modifier press).
     /// </summary>
     public static int ToAtariScancode(Key key, KeyModifiers mods)
+        => ToAtariScancode(key, mods, out _);
+
+    /// <summary><paramref name="viaTemplate"/> is true when a keyboard-template
+    /// entry produced the code — MainWindow then suppresses the duplicate
+    /// TextInput injection for the same keystroke.</summary>
+    public static int ToAtariScancode(Key key, KeyModifiers mods, out bool viaTemplate)
     {
+        viaTemplate = false;
+        // User template wins over the built-in table (Keyboard dialog).
+        if (KeyboardTemplateService.Active is { } tpl
+            && tpl.TryMap(key, mods.HasFlag(KeyModifiers.Shift), mods.HasFlag(KeyModifiers.Control), out int tc))
+        { viaTemplate = true; return tc; }
+
         // Arrow keys have mode-dependent mappings — handled before the table.
         if (key is Key.Up or Key.Down or Key.Left or Key.Right)
             return ArrowCode(key, mods);

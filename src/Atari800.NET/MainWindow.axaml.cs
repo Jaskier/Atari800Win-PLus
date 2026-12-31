@@ -944,18 +944,21 @@ public partial class MainWindow : Window, ICommand
             e.Handled = true;
             return;
         }
-        int code = AtariKeyMap.ToAtariScancode(key, mods);
+        int code = AtariKeyMap.ToAtariScancode(key, mods, out bool viaTemplate);
         if (code < 0) return;
         _lastPhysicalCode = code; // lets OnTextInputTunnel skip the duplicate character
+        _templateHandledStroke = viaTemplate; // template key: TextInput must not re-type it
         A800Native.a800_key(code, true);
         e.Handled = true; // do not let Menu treat arrows as focus navigation
     }
 
     private int _lastPhysicalCode = -1;
+    private bool _templateHandledStroke;
 
     private void OnTextInputTunnel(object? sender, Avalonia.Input.TextInputEventArgs e)
     {
         if (!_initialized || e.Text == null) return;
+        if (_templateHandledStroke) { e.Handled = true; return; }
         if (this.FocusManager.GetFocusedElement() is MenuItem) return;
         foreach (var ch in e.Text)
         {
@@ -969,7 +972,7 @@ public partial class MainWindow : Window, ICommand
 
     private void SendKey(Key key, KeyModifiers mods, bool down)
     {
-        if (!down) _lastPhysicalCode = -1; // TextInput for this keystroke is done
+        if (!down) { _lastPhysicalCode = -1; _templateHandledStroke = false; } // TextInput for this keystroke is done
         if (!_initialized) return;
         if (HK.IsHotkey(key, mods)) return; // host hotkey — keep it out of the emulated Atari keyboard
         // Atari console keys (OPTION/SELECT/START) are not ATASCII — they drive the CONSOL register.
@@ -1164,6 +1167,7 @@ public partial class MainWindow : Window, ICommand
         A800Native.a800_set_mouse_speed(Math.Clamp(s.MouseSpeed, 1, 10));
 
         AtariKeyMap.ArrowMode = (AtariKeyMap.ArrowKeyMode)s.ArrowMode;
+        KeyboardTemplateService.Apply(s.KeyboardTemplateFile, s.UseKeyboardTemplate);
     }
 
     /// <summary>Copy the core-owned state (machine/sound/joystick/ROM/preset/

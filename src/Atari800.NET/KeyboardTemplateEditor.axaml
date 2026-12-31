@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:n="clr-namespace:Atari800.NET"
+        x:Class="Atari800.NET.KeyboardTemplateEditor"
+        Title="Keyboard Template"
+        MinWidth="480" MinHeight="360"
+        Width="480" Height="485"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True">
+  <Grid Margin="16" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto" RowSpacing="10">
+
+    <Grid ColumnDefinitions="*,*" Margin="0,0,0,0">
+      <StackPanel Grid.Column="0" Spacing="6" Margin="0,0,8,0">
+        <TextBlock Text="PC key" FontWeight="Bold" />
+        <TextBox x:Name="PcKeyBox" IsReadOnly="True" ToolTip.Tip="Click here and press the key to remap" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="6" Margin="8,0,0,0">
+        <TextBlock Text="Atari key" FontWeight="Bold" />
+        <ComboBox x:Name="AtariCombo" HorizontalAlignment="Stretch" />
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <CheckBox x:Name="ControlCheck" Content="Control" />
+          <CheckBox x:Name="ShiftCheck" Content="Shift" />
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+
+    <Button Grid.Row="1" x:Name="AddButton" Content="Add / update mapping" Click="OnAddClick" HorizontalAlignment="Left" />
+
+    <ListBox Grid.Row="2" x:Name="EntriesList" MinHeight="120">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="n:KeyboardTemplateEntry">
+          <TextBlock Text="{Binding Display}" FontFamily="Consolas,Menlo,monospace" />
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <Button Grid.Row="3" x:Name="DeleteButton" Content="Delete selected" Click="OnDeleteClick" HorizontalAlignment="Left" />
+
+    <Separator Grid.Row="4" />
+
+    <Grid Grid.Row="5" ColumnDefinitions="Auto,*,Auto">
+      <TextBlock Grid.Column="0" Text="Description:" VerticalAlignment="Center" Margin="0,0,8,0" />
+      <TextBox Grid.Column="1" x:Name="NameBox" Watermark="Layout name — becomes the file name" />
+      <Button Grid.Column="2" x:Name="SaveButton" Content="Save" Click="OnSaveClick" Margin="8,0,0,0" />
+    </Grid>
+
+    <StackPanel Grid.Row="6" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Close" Click="OnCloseClick" />
+    </StackPanel>
+  </Grid>
+</Window>
