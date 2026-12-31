@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -46,6 +47,7 @@ public partial class MainWindow : Window, ICommand
         if (st.WindowMaximized) WindowState = Avalonia.Controls.WindowState.Maximized;
 
         InitializeComponent();
+        BuildShaderFileMenu();
         Loaded += OnLoaded;
         Closing += OnClosing;
         AtariMenu.SubmenuOpened += (_, _) => UpdateAtariMenuChecks();
@@ -475,10 +477,7 @@ public partial class MainWindow : Window, ICommand
 
     /// <summary>Applies a bitmap scaling mode chosen in the Display dialog.</summary>
     public void SetScreenScaling(BitmapInterpolationMode mode)
-    {
-        RenderOptions.SetBitmapInterpolationMode(ScreenImage, mode);
-        SettingsService.Current.Interpolation = mode == BitmapInterpolationMode.HighQuality ? 1 : 0;
-    }
+        => ApplyScalingMode(mode == BitmapInterpolationMode.HighQuality ? 1 : 0);
 
     // ---- disk drives ------------------------------------------------
 
@@ -869,6 +868,7 @@ public partial class MainWindow : Window, ICommand
                     {
                         BlitFrame(buf);
                         ScreenImage.InvalidateVisual();
+                        ScreenShader.PushFrame(buf, _width, _height, _stride); // no-op while the shader is off
                     });
                     if (_fullSpeed) { next = sw.ElapsedTicks; continue; }
                     next += period;
@@ -1209,8 +1209,9 @@ public partial class MainWindow : Window, ICommand
         A800Native.a800_set_colours(s.ColourSaturation, s.ColourContrast, s.ColourBrightness, s.ColourGamma);
         SetScreenStretch(s.StretchMode switch
         { 1 => Stretch.Fill, 2 => Stretch.UniformToFill, _ => Stretch.Uniform });
-        SetScreenScaling(s.Interpolation == 1
-            ? BitmapInterpolationMode.HighQuality : BitmapInterpolationMode.None);
+        ApplyScreenEffect(s.ScreenEffect
+            ?? ((s.ScalingMode >= 0 ? s.ScalingMode : (s.Interpolation == 1 ? 1 : 0))
+                switch { 1 => "smooth", 2 => "scanlines", _ => "sharp" }));
     }
 
     /// <summary>Warm (F5) / cold (Shift+F5) restart — replicates
@@ -1270,6 +1271,78 @@ public partial class MainWindow : Window, ICommand
     {
         ApplyIndicators();
         SettingsService.Save();
+    }
+
+    private void OnScalingClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag }) ApplyScalingMode(int.Parse(tag));
+        SettingsService.Save();
+    }
+
+    // Screen effects found in <exe>\Shaders\*.sksl — name -> source; the folder is
+    // user-editable, dropping a file there adds a menu entry on the next start.
+    private readonly Dictionary<string, string> _shaderFiles = new();
+
+    /// <summary>Scans the Shaders folder next to the exe and appends a radio entry
+    /// per .sksl file to View → Scaling. Files that fail SkSL compilation are shown
+    /// disabled with the error as a tooltip (the Skia native lib is loaded already).</summary>
+    private void BuildShaderFileMenu()
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "Shaders");
+        if (!Directory.Exists(dir)) return;
+        foreach (var file in Directory.GetFiles(dir, "*.sksl").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        {
+            var name = Path.GetFileNameWithoutExtension(file);
+            string code;
+            try { code = File.ReadAllText(file); } catch { continue; }
+            var item = new MenuItem
+            {
+                Header = char.ToUpperInvariant(name[0]) + name[1..],
+                ToggleType = MenuItemToggleType.Radio,
+                Tag = name,
+            };
+            item.Click += (_, _) => { ApplyScreenEffect(name); SettingsService.Save(); };
+            string? compileError = null;
+            try
+            {
+                using var eff = SkiaSharp.SKRuntimeEffect.CreateShader(code, out var err);
+                if (eff is null) compileError = err;
+            }
+            catch (Exception ex) { compileError = ex.Message; }
+            if (compileError is not null)
+            {
+                item.IsEnabled = false; // stays visible with the reason, but unusable
+                ToolTip.SetTip(item, "SkSL error: " + compileError.Split('\n')[0]);
+            }
+            else _shaderFiles[name] = code;
+            ScalingMenu.Items.Add(item);
+        }
+        ShaderFilesSeparator.IsVisible = _shaderFiles.Count > 0;
+    }
+
+    /// <summary>Screen scaling: 0 sharp / 1 smooth (compositor interpolation)
+    /// / 2 scanlines through the GPU shader (ScreenShader).</summary>
+    private void ApplyScalingMode(int mode) =>
+        ApplyScreenEffect(mode switch { 1 => "smooth", 2 => "scanlines", _ => "sharp" });
+
+    /// <summary>The one screen effect in effect: builtin "sharp"/"smooth"/"scanlines"
+    /// or a name from the Shaders folder; a deleted file falls back to sharp.</summary>
+    private void ApplyScreenEffect(string name)
+    {
+        if (name != "sharp" && name != "smooth" && name != "scanlines" && !_shaderFiles.ContainsKey(name))
+            name = "sharp";
+        SettingsService.Current.ScreenEffect = name;
+        SettingsService.Current.Interpolation = name == "smooth" ? 1 : 0; // legacy Display-dialog field stays in sync
+        string tag = name switch { "sharp" => "0", "smooth" => "1", "scanlines" => "2", _ => name };
+        foreach (var item in ScalingMenu.Items.OfType<MenuItem>())
+            if (item.Tag is string t) item.IsChecked = t == tag;
+        bool shader = tag != "0" && tag != "1";
+        if (shader)
+            ScreenShader.SetEffect(name == "scanlines" ? ScreenShader.ScanlinesSkSl : _shaderFiles[name]);
+        ScreenShader.SetActive(shader);
+        ScreenImage.Opacity = shader ? 0 : 1; // Opacity (not IsVisible) keeps the Image hit-testable
+        RenderOptions.SetBitmapInterpolationMode(ScreenImage,
+            name == "smooth" ? BitmapInterpolationMode.HighQuality : BitmapInterpolationMode.None);
     }
 
     // MainWindow doubles as the command sink for the hotkey table —

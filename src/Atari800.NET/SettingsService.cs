@@ -45,7 +45,10 @@ public class AppSettings
 
     // ---- display (values the core has no getters for are stored here) ----
     public int StretchMode { get; set; }        // 0 Uniform, 1 Fill, 2 UniformToFill
-    public int Interpolation { get; set; }      // 0 None, 1 HighQuality
+    public int Interpolation { get; set; }      // 0 None, 1 HighQuality (legacy; see ScalingMode)
+    public int ScalingMode { get; set; } = -1;  // legacy; ScreenEffect wins when set. -1 = derive from Interpolation
+    public string? ScreenEffect { get; set; }   // "sharp" | "smooth" | "scanlines" | file name in Shaders/
+
     public int PalettePreset { get; set; }
     public double ColourSaturation { get; set; }
     public double ColourContrast { get; set; }

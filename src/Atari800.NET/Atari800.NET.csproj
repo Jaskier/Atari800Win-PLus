@@ -17,6 +17,12 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- User-extensible screen shaders: scanned at startup into View -> Scaling,
+       so users can drop their own .sksl files next to the exe. -->
+  <ItemGroup>
+    <None Update="Shaders\**\*.sksl" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Copy the native a800net shim next to the app so DllImport("a800net")
        resolves at runtime. Windows: a800net.dll from src/native/Build/Release;
        Linux: liba800net.so from src/native/Build (or Release). -->

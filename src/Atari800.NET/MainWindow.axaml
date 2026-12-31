@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:n="clr-namespace:Atari800.NET"
         mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="560"
         x:Class="Atari800.NET.MainWindow"
         Title="Atari800 .NET"
@@ -119,12 +120,13 @@
       <MenuItem x:Name="ViewMenu" Header="_View">
         <MenuItem Header="Save _Screenshot (F10)" Click="OnScreenshotClick" />
         <MenuItem x:Name="IndicatorsItem" Header="_Status Indicators (Alt+I)" ToggleType="CheckBox"
-                  IsChecked="True" Click="OnToggleInteratorsClick" />
+                  IsChecked="True" Click="OnToggleIndicatorsClick" />
         <Separator />
-        <MenuItem Header="_Scaling">
+        <MenuItem Header="_Scaling" x:Name="ScalingMenu">
           <MenuItem x:Name="ScaleSharpItem" Header="_Sharp" ToggleType="Radio" Tag="0" Click="OnScalingClick" />
           <MenuItem x:Name="ScaleSmoothItem" Header="_Smooth" ToggleType="Radio" Tag="1" Click="OnScalingClick" />
           <MenuItem x:Name="ScaleScanlinesItem" Header="_Scanlines (shader)" ToggleType="Radio" Tag="2" Click="OnScalingClick" />
+          <Separator x:Name="ShaderFilesSeparator" IsVisible="False" />
         </MenuItem>
       </MenuItem>
       <MenuItem Header="_Help">
@@ -189,7 +191,7 @@
       <Panel>
         <!-- GPU shader path (Scanlines); sits behind the Image which stays the
              pointer target (Opacity 0 keeps hit-testing, unlike IsVisible). -->
-        <ScreenShader x:Name="ScreenShader"
+        <n:ScreenShader x:Name="ScreenShader"
                       PointerPressed="OnScreenPointerPressed"
                       PointerReleased="OnScreenPointerReleased"
                       PointerMoved="OnScreenPointerMoved" />

@@ -1,0 +1,19 @@
+// Ported to SkSL from CrossVR/emulator-shaders (lcd3x.shader by Gigaherz, public domain).
+// The original computed omega in the vertex stage; we recompute it from srcSize here.
+uniform shader image;        // nearest-filtered source framebuffer
+uniform float2 srcSize;
+uniform float2 dstSize;
+
+// configuration (higher values mean brighter image but reduced effect depth)
+const float brighten_scanlines = 16.0;
+const float brighten_lcd = 4.0;
+
+float4 main(float2 c)
+{
+    float2 uv = c * srcSize / dstSize;
+    float2 angle = uv * (6.28318530718 * srcSize);
+    float yfactor = (brighten_scanlines + sin(angle.y)) / (brighten_scanlines + 1.0);
+    float3 offsets = 3.14159265 * float3(0.5, 0.5 - 2.0 / 3.0, 0.5 - 4.0 / 3.0);
+    float3 xfactors = (brighten_lcd + sin(angle.x + offsets)) / (brighten_lcd + 1.0);
+    return float4(yfactor * xfactors * image.eval(uv).rgb, 1.0);
+}
