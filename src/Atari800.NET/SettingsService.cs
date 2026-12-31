@@ -24,6 +24,16 @@ public class AppSettings
     public string LastDiskDir { get; set; } = "";
     public string LastStateDir { get; set; } = "";
     public string LastScreenshotDir { get; set; } = "";
+    public string LastTapeDir { get; set; } = "";
+    public string LastCartDir { get; set; } = "";
+
+    // Tape / cartridge attached at the end of the last run (Faza 3).
+    public string TapeFile { get; set; } = "";
+    public string CartFile { get; set; } = "";
+    public int CartType { get; set; }
+
+    // BootTypeDlg equivalent: ask cold/warm/none when opening bootable media.
+    public bool AskBootType { get; set; } = true;
 
     // Disk / hard-disk configuration from the Disk drives.. and Hard disks..
     // windows: saved on exit, re-mounted on the next launch (Faza 2).

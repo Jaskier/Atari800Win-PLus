@@ -115,11 +115,47 @@ A800_API int  a800_get_memory_size(void);
    on failure. Must be called after a800_start (the machine is running). */
 A800_API int  a800_open_file(const char *path, bool reboot, int diskno, bool readonly);
 
+/* ---- boot without re-init (BootTypeDlg equivalent) -------------- */
+/* cold!=0 → Atari800_Coldstart(), else Atari800_Warmstart(). Safe while the
+   machine is running; a800_start stays the full (re)init path. */
+A800_API void a800_boot(int cold);
+
+/* Boot the inserted cassette: cold reset with Start held (core's -boottape). */
+A800_API void a800_tape_boot(void);
+
+/* Console keys on the CONSOL register: mask bits 4=OPTION 2=SELECT 1=START. */
+A800_API void a800_consol(int mask, bool down);
+
+/* ---- cassette / tape ------------------------------------------- */
+/* Motor is driven by the emulated computer; the GUI only reads it. */
+A800_API int  a800_tape_insert(const char *path);
+A800_API void a800_tape_remove(void);
+A800_API int  a800_tape_create(const char *path, const char *description);
+A800_API int  a800_tape_present(void);
+A800_API int  a800_tape_motor(void);
+A800_API int  a800_tape_save_mode(void);
+A800_API int  a800_tape_block(void);
+A800_API int  a800_tape_max_block(void);
+A800_API void a800_tape_rewind(void);
+A800_API void a800_tape_set_block(int block);
+A800_API int  a800_tape_get_name(char *buf, int buflen);
+A800_API int  a800_tape_get_desc(char *buf, int buflen);
+
+/* ---- cartridge with type selection ----------------------------- */
+/* a800_cart_insert: CARTRIDGE_Insert code (>0 size KB, 0 .car header ok,
+   <0 error). a800_cart_type: current CARTRIDGE_type (post-insert it may
+   hold a unique size/header match — preselect it in the dialog).
+   a800_cart_set_type: force type + CARTRIDGE_Start. Detach = a800_cart_remove. */
+A800_API int  a800_cart_insert(const char *path);
+A800_API int  a800_cart_type(void);
+A800_API void a800_cart_set_type(int type);
+A800_API void a800_cart_remove(void);
+
 /* ---- save / load state ------------------------------------------------ */
 /* Wrap StateSav_SaveAtariState / StateSav_ReadAtariState. mode is the core's
    state-mode string ("" = full state). Returns 0 on success. The machine must
    be started for save; load re-initialises the machine from the image. */
-A800_API int  a800_save_state(const char *path);
+A800_API int  a800_save_state(const char *path, int verbose);
 A800_API int  a800_load_state(const char *path);
 
 /* ---- palette / colours ------------------------------------------------ */

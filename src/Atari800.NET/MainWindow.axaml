@@ -14,6 +14,7 @@
       <MenuItem Header="_File">
         <MenuItem Header="Open _ROM..." Click="OnOpenRomClick" InputGesture="Ctrl+O" />
         <MenuItem Header="Open Cartridge..." Click="OnOpenCartClick" />
+        <MenuItem Header="Detach c_artridge" Click="OnDetachCartClick" />
         <MenuItem Header="Open Disk..." Click="OnOpenDiskClick" />
         <Separator />
         <MenuItem Header="Disk drives..." Click="OnDiskDrivesClick" />
@@ -21,7 +22,10 @@
         <MenuItem x:Name="AttachDriveMenu" Header="Attach to drive" />
         <MenuItem Header="Eject all disks" Click="OnEjectAllClick" InputGesture="Alt+0" />
         <Separator />
+        <MenuItem Header="Tape c_ontrol..." Click="OnTapeControlClick" InputGesture="Alt+T" />
+        <Separator />
         <MenuItem Header="_Save State..." Click="OnSaveStateClick" InputGesture="Ctrl+S" />
+        <MenuItem Header="Save State &amp;Verbose..." Click="OnSaveStateVerboseClick" />
         <MenuItem Header="_Load State..." Click="OnLoadStateClick" InputGesture="Ctrl+L" />
         <Separator />
         <MenuItem Header="E_xit" Click="OnExitClick" />
@@ -33,6 +37,7 @@
         <Separator />
         <MenuItem x:Name="PauseItem" Header="_Pause (F9)" ToggleType="CheckBox" Click="OnPauseClick" />
         <MenuItem x:Name="FullSpeedItem" Header="_Full speed (F7)" ToggleType="CheckBox" Click="OnFullSpeedClick" />
+        <MenuItem x:Name="AskBootItem" Header="Ask boot type when opening" ToggleType="CheckBox" Click="OnAskBootClick" />
         <MenuItem Header="_Restart emulation" Click="OnRestartClick" />
       </MenuItem>
       <MenuItem x:Name="AtariMenu" Header="_Atari">

@@ -120,9 +120,74 @@ internal static partial class A800Native
         int diskno,
         [MarshalAs(UnmanagedType.I1)] bool readOnly);
 
-    /// <summary>Save the machine state to <paramref name="path"/>. Returns 1 on success.</summary>
+    /// <summary>Save the machine state to <paramref name="path"/>. Returns 1 on success.
+    /// verbose=1 also stores ROMs/BASIC in the file (for patched-ROM setups).</summary>
     [DllImport(Lib)]
-    internal static extern int a800_save_state([MarshalAs(UnmanagedType.LPStr)] string path);
+    internal static extern int a800_save_state([MarshalAs(UnmanagedType.LPStr)] string path, int verbose);
+
+    /// <summary>Boot without re-init: cold!=0 → Coldstart, else Warmstart (BootTypeDlg equivalent).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_boot(int cold);
+
+    /// <summary>Cold reset with Start held → XL/XE OS boots the inserted cassette (-boottape).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_tape_boot();
+
+    /// <summary>Console keys on the CONSOL register: mask 4=OPTION, 2=SELECT, 1=START.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_consol(int mask, [MarshalAs(UnmanagedType.I1)] bool down);
+
+    // ---- Faza 3: cassette / tape ----
+
+    [DllImport(Lib)]
+    internal static extern int a800_tape_insert([MarshalAs(UnmanagedType.LPStr)] string path);
+
+    [DllImport(Lib)]
+    internal static extern void a800_tape_remove();
+
+    [DllImport(Lib)]
+    internal static extern int a800_tape_create(
+        [MarshalAs(UnmanagedType.LPStr)] string path,
+        [MarshalAs(UnmanagedType.LPStr)] string description);
+
+    [DllImport(Lib)] internal static extern int a800_tape_present();
+    [DllImport(Lib)] internal static extern int a800_tape_motor();
+    [DllImport(Lib)] internal static extern int a800_tape_save_mode();
+    [DllImport(Lib)] internal static extern int a800_tape_block();
+    [DllImport(Lib)] internal static extern int a800_tape_max_block();
+    [DllImport(Lib)] internal static extern void a800_tape_rewind();
+    [DllImport(Lib)] internal static extern void a800_tape_set_block(int block);
+
+    [DllImport(Lib)]
+    internal static extern int a800_tape_get_name(System.Text.StringBuilder buf, int buflen);
+
+    [DllImport(Lib)]
+    internal static extern int a800_tape_get_desc(System.Text.StringBuilder buf, int buflen);
+
+    /// <summary>Inserted tape's file name, or "" when no tape.</summary>
+    internal static string GetTapeName()
+    {
+        var sb = new System.Text.StringBuilder(1024);
+        return a800_tape_get_name(sb, sb.Capacity) != 0 ? sb.ToString() : "";
+    }
+
+    /// <summary>Inserted tape's description ("" when none/empty).</summary>
+    internal static string GetTapeDesc()
+    {
+        var sb = new System.Text.StringBuilder(256);
+        return a800_tape_get_desc(sb, sb.Capacity) != 0 ? sb.ToString() : "";
+    }
+
+    // ---- Faza 3: cartridge with type selection ----
+
+    /// <summary>CARTRIDGE_Insert code: &gt;0 size in KB, 0 = .car header ok
+    /// (type already set), negative = error (CANT_OPEN/BAD_FORMAT/BAD_CHECKSUM).</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_cart_insert([MarshalAs(UnmanagedType.LPStr)] string path);
+
+    [DllImport(Lib)] internal static extern int a800_cart_type();
+    [DllImport(Lib)] internal static extern void a800_cart_set_type(int type);
+    [DllImport(Lib)] internal static extern void a800_cart_remove();
 
     /// <summary>Load a machine state from <paramref name="path"/>. Returns 1 on success.</summary>
     [DllImport(Lib)]

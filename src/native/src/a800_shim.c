@@ -39,6 +39,8 @@ File    : a800_shim.c
 #include "esc.h"           /* ESC_enable_sio_patch + ESC_UpdatePatches        */
 #include "devices.h"       /* Devices_enable_{h,p,r}_patch                    */
 #include "sio.h"           /* SIO_Dismount, SIO_drive_status, SIO_filename     */
+#include "cassette.h"      /* CASSETTE_* (tape)                          */
+#include "cartridge.h"     /* CARTRIDGE_* (cartridge type dialog)        */
 
 #include <string.h>
 #include "miniaudio.h"    /* audio playback device (third_party/) */
@@ -198,8 +200,11 @@ int PLATFORM_PORT(int port)
 
 int PLATFORM_TRIG(int trig)
 {
-    /* 1 = trigger NOT pressed (pins are active-low). */
-    return (trig >= 0 && trig <= 3) ? ((g_joystick[trig & 1] & 0x10) ? 0 : 1) : 1;
+    /* Core semantics: 1 = trigger RELEASED. g_joystick masks are raw PORTB-style
+       active-low (bit 4 = trigger line, 1 = released) — so pass the bit through.
+       Inverted here once (returned 0 for released), which froze Bruce Lee's
+       loader in a "wait for all triggers released" loop at the title screen. */
+    return (trig >= 0 && trig <= 3) ? ((g_joystick[trig & 1] & 0x10) ? 1 : 0) : 1;
 }
 
 void PLATFORM_PaletteUpdate(void)
@@ -217,6 +222,7 @@ static bool            g_machine_init = false; /* Atari800_Initialise done once 
 static bool            g_started    = false;   /* machine initialised + ROM loaded */
 static unsigned long long g_frames  = 0;
 static int            g_key_code   = AKEY_NONE;  /* injected key (AKEY_*), applied to INPUT_key_code each frame */
+static int            g_consol     = INPUT_CONSOL_NONE; /* console keys OPTION|SELECT|START, applied to INPUT_key_consol each frame */
 
 /* Convert the core's 384x240 one-byte-per-pixel palette-index buffer
    (Screen_atari, first 336 columns visible) into a 336x240 BGRA framebuffer
@@ -490,7 +496,11 @@ void a800_step(void)
        cheat/mouse/attract hooks. ANTIC_Frame(1) renders into Screen_atari. */
     INPUT_key_code  = g_key_code;
     INPUT_key_shift = (g_key_code & AKEY_SHFT) ? 1 : 0;
-    INPUT_key_consol = INPUT_CONSOL_NONE;
+    /* g_consol is the GUI console-key state (a800_consol). GTIA_Frame below
+       samples INPUT_key_consol into the $D01F CONSEL latch at its top, so keep
+       it live every frame. The old unconditional `= INPUT_CONSOL_NONE` here
+       made console keys unpressable. */
+    INPUT_key_consol = g_consol;
     Devices_Frame();
     INPUT_Frame();
     GTIA_Frame();
@@ -516,6 +526,13 @@ int a800_framebuffer_stride(void) { return A800_FB_WIDTH * 4; }
 void a800_key(int key, bool down)
 {
     g_key_code = down ? key : AKEY_NONE;
+}
+/* Atari console keys (OPTION/SELECT/START) are not ATASCII — they pull the
+   CONSOL register lines low. mask = INPUT_CONSOL_OPTION|SELECT|START bits. */
+A800_API void a800_consol(int mask, bool down)
+{
+    g_consol = down ? (g_consol & ~mask) : (g_consol | mask);
+    INPUT_key_consol = g_consol;   /* immediate effect for GTIA_Sample callers */
 }
 
 void a800_set_machine_type(int machine_type) { Atari800_machine_type = machine_type; }
@@ -651,6 +668,20 @@ A800_API int a800_debug_pc(void)
     return (int)CPU_regPC;
 }
 
+/* GTIA trigger lines + latches, packed: TRIG0..3 in bits 0..3, latch0..3 in bits 4..7.
+   Also bit8 = GRACTL latch-enable. Debug for games stuck on TRIG reads. */
+A800_API int a800_debug_trig(void)
+{
+    int v = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        v |= (GTIA_TRIG[i] & 1) << i;
+        v |= (GTIA_TRIG_latch[i] & 1) << (i + 4);
+    }
+    if (GTIA_GRACTL & 4) v |= 0x100;
+    return v;
+}
+
 /* Packed POKEY keyboard state: IRQEN | IRQST<<8 | SKSTAT<<16 | KBCODE<<24 */
 A800_API int a800_debug_pokey(void)
 {
@@ -679,13 +710,136 @@ int a800_open_file(const char *path, bool reboot, int diskno, bool readonly)
     return AFILE_OpenFile(path, reboot ? 1 : 0, diskno, readonly ? 1 : 0);
 }
 
+/* ---- boot without re-init (BootTypeDlg equivalent) -------------------- */
+/* cold=1 → Atari800_Coldstart(), cold=0 → Atari800_Warmstart(). Cheap and
+   safe after the machine is initialised, unlike a800_start (full reboot). */
+void a800_boot(int cold)
+{
+    if (cold) Atari800_Coldstart();
+    else      Atari800_Warmstart();
+}
+
+/* XL/XE OS boots a cassette only while the Start console key is held during
+   reset (atari.c Coldstart reads CASSETTE_hold_start) — same as the core's
+   -boottape. */
+A800_API void a800_tape_boot(void)
+{
+    CASSETTE_hold_start = 1;
+    Atari800_Coldstart();
+}
+
+/* ---- cassette / tape (Faza 3) ------------------------------------------ */
+/* The tape motor is driven by the emulated computer (LOAD/SAVE "",8:), not
+   by the GUI — the dialog only reports it (CASSETTE_GetMotor). */
+/* 1 when a tape is inserted and valid. The core exposes no public "inserted"
+   flag (cassette_filename is set BEFORE CheckFile validates, cassette_file is
+   static), so the shim tracks its own insert/remove result. */
+static int g_tape_present = 0;
+
+int a800_tape_insert(const char *path)
+{
+    if (path == NULL || path[0] == '\0') return 0;
+    CASSETTE_Remove();            /* prevent resource leaks, like the Win32 GUI */
+    g_tape_present = CASSETTE_Insert(path) ? 1 : 0;
+    return g_tape_present;
+}
+
+void a800_tape_remove(void)
+{
+    CASSETTE_Remove();
+    g_tape_present = 0;
+}
+
+/* Create an empty .cas (FUJI header) with the given description and insert
+   it. Mirrors NewTapeImageDlg::OnOK plus the immediate insert. */
+int a800_tape_create(const char *path, const char *description)
+{
+    FILE *fp = NULL;
+    int isCAS = 0;
+    if (path == NULL || path[0] == '\0') return 0;
+    strncpy(cassette_description, description ? description : "",
+            CASSETTE_DESCRIPTION_MAX - 1);
+    cassette_description[CASSETTE_DESCRIPTION_MAX - 1] = '\0';
+    if (!CASSETTE_CreateFile(path, &fp, &isCAS)) return 0;
+    if (fp) fclose(fp);
+    return a800_tape_insert(path);
+}
+
+int a800_tape_present(void)
+{
+    return g_tape_present;
+}
+
+int a800_tape_motor(void)        { return CASSETTE_GetMotor() ? 1 : 0; }
+int a800_tape_save_mode(void)    { return CASSETTE_IsSaveFile() ? 1 : 0; }
+int a800_tape_block(void)        { return cassette_current_block; }
+int a800_tape_max_block(void)    { return cassette_max_block; }
+
+/* Rewind = jump to block 1 (same as TapeDlg's Rewind button). */
+void a800_tape_rewind(void)      { cassette_current_block = 1; }
+
+/* Slider seek; clamped to 1..max_block+1 (the +1 is the end-of-tape slot). */
+void a800_tape_set_block(int block)
+{
+    int hi = cassette_max_block > 0 ? cassette_max_block + 1 : 1;
+    if (block < 1) block = 1;
+    if (block > hi) block = hi;
+    cassette_current_block = block;
+}
+
+int a800_tape_get_name(char *buf, int buflen)
+{
+    if (buf == NULL || buflen <= 0) return 0;
+    buf[0] = '\0';
+    if (!a800_tape_present()) return 0;
+    strncpy(buf, cassette_filename, buflen - 1);
+    buf[buflen - 1] = '\0';
+    return 1;
+}
+
+int a800_tape_get_desc(char *buf, int buflen)
+{
+    if (buf == NULL || buflen <= 0) return 0;
+    buf[0] = '\0';
+    if (!a800_tape_present()) return 0;
+    strncpy(buf, cassette_description, buflen - 1);
+    buf[buflen - 1] = '\0';
+    return 1;
+}
+
+/* ---- cartridge attach with type dialog (Faza 3) ------------------------- */
+/* Split of the Win32 FileService AttachCartridge so .NET can show the type
+   dialog between insert and type commit:
+   a800_cart_insert → CARTRIDGE_Insert return code:
+     >0  size in KB, CARTRIDGE_type may already hold a unique size match
+      0  .car header ok, CARTRIDGE_type set — no dialog needed
+     <0  error (CARTRIDGE_CANT_OPEN / BAD_FORMAT / BAD_CHECKSUM, -1..-3)     */
+int a800_cart_insert(const char *path)
+{
+    if (path == NULL || path[0] == '\0') return CARTRIDGE_CANT_OPEN;
+    return CARTRIDGE_Insert(path);
+}
+
+int a800_cart_type(void)         { return CARTRIDGE_type; }
+
+/* Commit a (possibly forced) type and map it, like AttachCartridge. */
+void a800_cart_set_type(int type)
+{
+    if (type == CARTRIDGE_NONE) return;
+    CARTRIDGE_type = type;
+    CARTRIDGE_Start();
+}
+
+void a800_cart_remove(void)      { CARTRIDGE_Remove(); }
+
 /* ---- save / load state ------------------------------------------------ */
-/* mode "" = full state. SaveVerbose 0 keeps it quiet. Both return the core's
-   TRUE(1)/FALSE(0). Load re-initialises the machine from the image. */
-int a800_save_state(const char *path)
+/* mode "" = full state. verbose=1 also stores the ROMs/BASIC into the file
+   (SaveStateVerbose in the core — needed with patched ROMs). Both return the
+   core's TRUE(1)/FALSE(0). Load re-initialises the machine from the image. */
+int a800_save_state(const char *path, int verbose)
 {
     if (path == NULL || path[0] == '\0' || !g_started) return 0;
-    return StateSav_SaveAtariState(path, "", 0);
+    return StateSav_SaveAtariState(path, "", verbose ? 1 : 0);
 }
 
 int a800_load_state(const char *path)

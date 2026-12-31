@@ -27,6 +27,9 @@ public partial class App : Application
                 _ = new DiskDrivesDialog();
                 _ = new HardDisksDialog();
                 _ = new NewDiskDialog();
+                _ = new TapeDialog();
+                _ = new CartridgeTypeDialog(8, 1);
+                _ = new BootTypeDialog("selftest.atr", 2);
                 DispatcherTimer.RunOnce(() => desktop.Shutdown(), TimeSpan.FromMilliseconds(1200));
                 base.OnFrameworkInitializationCompleted();
                 return;

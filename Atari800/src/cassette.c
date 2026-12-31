@@ -680,6 +680,12 @@ int CASSETTE_IsSaveFile(void)
 	return cassette_savefile;
 }
 
+/* return motor state (1 = motor running, driven by the emulated computer) */
+int CASSETTE_GetMotor(void)
+{
+	return cassette_motor;
+}
+
 /* put a byte into the cas file */
 /* the block is being written at first putbyte of the subsequent block */
 void CASSETTE_PutByte(int byte)

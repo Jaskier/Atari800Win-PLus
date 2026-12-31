@@ -17,6 +17,7 @@ int CASSETTE_CheckFile(const char *filename, FILE **fp, char *description, int *
 int CASSETTE_CreateFile(const char *filename, FILE **fp, int *isCAS);
 int CASSETTE_Insert(const char *filename);
 void CASSETTE_Remove(void);
+int CASSETTE_GetMotor(void); /* 1 = motor running - tape dialog */
 
 extern int CASSETTE_hold_start;
 extern int CASSETTE_hold_start_on_reboot; /* preserve CASSETTE_hold_start after reboot */

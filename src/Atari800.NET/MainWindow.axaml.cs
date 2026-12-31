@@ -55,6 +55,7 @@ public partial class MainWindow : Window, ICommand
             KeyBindings.Add(new KeyBinding { Gesture = KeyGesture.Parse(b.Gesture), Command = this, CommandParameter = b.Command });
 
         IndicatorsItem.IsChecked = st.ShowStatusIndicators;
+        AskBootItem.IsChecked = st.AskBootType;
         StatusIndicators.IsVisible = st.ShowStatusIndicators;
 
         _fullSpeed = st.FullSpeed;
@@ -124,6 +125,15 @@ public partial class MainWindow : Window, ICommand
             }
         A800Native.a800_set_h_read_only(st.HddReadOnly ? 1 : 0);
         A800Native.a800_set_h_patch(st.HddPatch);
+
+        // Re-attach last session's tape and cartridge (Faza 3).
+        if (!string.IsNullOrEmpty(st.TapeFile) && File.Exists(st.TapeFile))
+            A800Native.a800_tape_insert(st.TapeFile);
+        if (!string.IsNullOrEmpty(st.CartFile) && File.Exists(st.CartFile))
+        {
+            int cartSize = A800Native.a800_cart_insert(st.CartFile);
+            if (cartSize > 0 && st.CartType != 0) A800Native.a800_cart_set_type(st.CartType);
+        }
 
         // Pre-render one frame so the window isn't black before Start.
         A800Native.a800_step();
@@ -426,6 +436,7 @@ public partial class MainWindow : Window, ICommand
     // ---- disk drives (Faza 2) ------------------------------------------------
 
     private DiskDrivesDialog? _diskDrives;
+    private TapeDialog? _tapeDialog;
     private HardDisksDialog? _hardDisks;
 
     private void BuildAttachMenu()
@@ -509,11 +520,141 @@ public partial class MainWindow : Window, ICommand
             : $"Failed to mount {Path.GetFileName(path)}";
     }
 
-    private void OnOpenRomClick(object? sender, RoutedEventArgs e)
-        => _ = MountFileAsync("Open ROM", RomPatterns, reboot: true, diskno: 0);
+    private async void OnOpenRomClick(object? sender, RoutedEventArgs e)
+    {
+        // Boot choice only matters while the machine runs; a stopped machine boots on Start.
+        int boot = A800Native.a800_is_started() ? await AskBootAsync("the ROM", 2) : 2;
+        if (boot < 0) { StatusText.Text = "Open ROM cancelled"; return; }
+        await MountFileAsync("Open ROM", RomPatterns, reboot: boot == 2, diskno: 0);
+        if (boot == 1 && A800Native.a800_is_started()) A800Native.a800_boot(0);
+    }
 
-    private void OnOpenCartClick(object? sender, RoutedEventArgs e)
-        => _ = MountFileAsync("Open Cartridge", new[] { "*.bin", "*.rom", "*.a52", "*.car", "*.atx" }, reboot: false, diskno: 0);
+    private async void OnOpenCartClick(object? sender, RoutedEventArgs e)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Open Cartridge",
+            AllowMultiple = false,
+            FileTypeFilter = new[] { new FilePickerFileType("Cartridges") { Patterns = new[] { "*.car", "*.bin", "*.rom", "*.a52", "*.atx" } } },
+            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastCartDir)
+        });
+        if (files.Count == 0) return;
+        string path = files[0].Path.LocalPath;
+        RememberDirectory(path, d => SettingsService.Current.LastCartDir = d);
+
+        int size = A800Native.a800_cart_insert(path);
+        if (size < 0)
+        {
+            StatusText.Text = size switch
+            {
+                -1 => $"Cannot open cartridge {Path.GetFileName(path)}",
+                -2 => "Not a valid cartridge image",
+                -3 => "Cartridge image has a bad checksum",
+                _ => $"Cartridge attach failed (code {size})",
+            };
+            return;
+        }
+        int type = A800Native.a800_cart_type();
+        if (size > 0)
+        {
+            // Raw image whose size alone does not identify the hardware: ask,
+            // like the Win32 AttachCartridge -> CartridgeTypeDlg path.
+            var dlg = new CartridgeTypeDialog(size, type);
+            await dlg.ShowDialog(this);
+            if (dlg.Result < 0)
+            {
+                A800Native.a800_cart_remove();
+                StatusText.Text = "Cartridge attach cancelled";
+                return;
+            }
+            type = dlg.Result;
+            A800Native.a800_cart_set_type(type);
+        }
+        if (A800Native.a800_is_started())
+        {
+            int boot = await AskBootAsync(Path.GetFileName(path), 2);
+            if (boot < 0)
+            {
+                A800Native.a800_cart_remove();
+                SettingsService.Current.CartFile = "";
+                SettingsService.Current.CartType = 0;
+                StatusText.Text = "Cartridge attach cancelled";
+                return;
+            }
+            if (boot == 2) A800Native.a800_boot(1);
+            else if (boot == 1) A800Native.a800_boot(0);
+        }
+        SettingsService.Current.CartFile = path;
+        SettingsService.Current.CartType = type;
+        StatusText.Text = $"Cartridge attached: {CartTypeName(type)}";
+    }
+
+    private void OnDetachCartClick(object? sender, RoutedEventArgs e)
+    {
+        A800Native.a800_cart_remove();
+        SettingsService.Current.CartFile = "";
+        SettingsService.Current.CartType = 0;
+        StatusText.Text = "Cartridge detached - reset to apply";
+    }
+
+    internal async Task AttachTapeAsync()
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Attach tape",
+            AllowMultiple = false,
+            // Core accepts .cas (FUJI), raw and .wav; label filter is cosmetic,
+            // so offer everything - a wrong file fails honestly in status.
+            FileTypeFilter = new[] { new FilePickerFileType("Atari tape images") { Patterns = new[] { "*.cas", "*.a8c", "*.cm", "*.wav", "*.txt" } } },
+            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastTapeDir)
+        });
+        if (files.Count == 0) return;
+        string path = files[0].Path.LocalPath;
+        RememberDirectory(path, d => SettingsService.Current.LastTapeDir = d);
+        bool ok = A800Native.a800_tape_insert(path) > 0 && A800Native.a800_tape_present() != 0;
+        StatusText.Text = ok
+            ? $"Tape attached: {Path.GetFileName(path)}"
+            : $"Failed to attach tape: {Path.GetFileName(path)}";
+        // If the control dialog is open, it must grey/un-grey Load tape now too.
+        if (_tapeDialog != null) _tapeDialog.Refresh();
+    }
+
+    private void OnTapeControlClick(object? sender, RoutedEventArgs e)
+    {
+        if (_tapeDialog != null) { _tapeDialog.Activate(); return; }
+        _tapeDialog = new TapeDialog();
+        _tapeDialog.Closed += (_, _) => _tapeDialog = null;
+        _tapeDialog.Show(this);
+    }
+
+    private void OnAskBootClick(object? sender, RoutedEventArgs e)
+        => SettingsService.Current.AskBootType = AskBootItem.IsChecked == true;
+
+    /// <summary>0 none / 1 warm / 2 cold; -1 = user cancelled. With "Ask boot
+    /// type" off (Emulation menu) the default for the caller is used silently.</summary>
+    private async Task<int> AskBootAsync(string mediaName, int defaultMode)
+    {
+        if (!SettingsService.Current.AskBootType) return defaultMode;
+        var dlg = new BootTypeDialog(mediaName, defaultMode);
+        await dlg.ShowDialog(this);
+        if (dlg.DontAskAgain && dlg.Result >= 0) SettingsService.Current.AskBootType = false;
+        return dlg.Result;
+    }
+
+    internal void SetStatusText(string text) => StatusText.Text = text;
+    internal void RememberPath(string pickedPath, Action<string> setter) => RememberDirectory(pickedPath, setter);
+
+    private static string CartTypeName(int id)
+    {
+        foreach (var t in CartTypes.All)
+            if (t.Id == id) return t.Name;
+        return id == 0 ? "unknown type" : $"type {id}";
+    }
+
 
     private void OnOpenDiskClick(object? sender, RoutedEventArgs e)
         => _ = MountDiskAsync();
@@ -544,6 +685,7 @@ public partial class MainWindow : Window, ICommand
         var path = files[0].Path.LocalPath;
         RememberDirectory(path, d => SettingsService.Current.LastDiskDir = d);
 
+        int boot = await AskBootAsync(Path.GetFileName(path), 2);
         StopFrameLoop();
         if (A800Native.a800_start(coldstart: false) != 0)
         {
@@ -551,33 +693,41 @@ public partial class MainWindow : Window, ICommand
             StatusText.Text = "a800_start failed";
             return;
         }
-        int result = A800Native.a800_open_file(path, reboot: true, diskno: 1, false);
+        if (boot < 0)
+        {
+            StartFrameLoop();
+            StatusText.Text = "Open Disk cancelled - nothing mounted";
+            return;
+        }
+        int result = A800Native.a800_open_file(path, reboot: boot == 2, diskno: 1, false);
+        if (boot == 1) A800Native.a800_boot(0);
         StartFrameLoop();
 
         StartButton.IsEnabled = false;
         StopButton.IsEnabled = true;
         StatusText.Text = result > 0
-            ? $"Mounted {Path.GetFileName(path)} on D1: — cold started"
+            ? $"Mounted {Path.GetFileName(path)} on D1:" + (boot == 2 ? " — cold started" : boot == 1 ? " — warm started" : " (not booted)")
             : $"Failed to mount {Path.GetFileName(path)}";
     }
 
-    private void OnSaveStateClick(object? sender, RoutedEventArgs e) => _ = SaveStateFlow();
+    private void OnSaveStateClick(object? sender, RoutedEventArgs e) => _ = SaveStateFlow(verbose: false);
+    private void OnSaveStateVerboseClick(object? sender, RoutedEventArgs e) => _ = SaveStateFlow(verbose: true);
     private void OnLoadStateClick(object? sender, RoutedEventArgs e) => _ = LoadStateFlow();
 
-    private async Task SaveStateFlow()
+    private async Task SaveStateFlow(bool verbose)
     {
         var topLevel = TopLevel.GetTopLevel(this);
         if (topLevel == null) return;
         var options = new FilePickerSaveOptions
         {
-            Title = "Save State",
+            Title = verbose ? "Save State (verbose)" : "Save State",
             SuggestedFileName = "state.state",
             FileTypeChoices = new[] { new FilePickerFileType("State") { Patterns = new[] { "*.state" } } },
             SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastStateDir)
         };
         var file = await topLevel.StorageProvider.SaveFilePickerAsync(options);
         if (file == null) return;
-        int result = A800Native.a800_save_state(file.Path.LocalPath);
+        int result = A800Native.a800_save_state(file.Path.LocalPath, verbose ? 1 : 0);
         if (result > 0) RememberDirectory(file.Path.LocalPath, d => SettingsService.Current.LastStateDir = d);
         StatusText.Text = result > 0 ? "State saved" : "Save failed";
     }
@@ -734,6 +884,19 @@ public partial class MainWindow : Window, ICommand
     {
         if (!_initialized) return;
         if (HK.IsHotkey(key, mods)) return; // host hotkey — keep it out of the emulated Atari keyboard
+        // Atari console keys (OPTION/SELECT/START) are not ATASCII — they drive the CONSOL register.
+        int consol = key switch
+        {
+            Key.F1 => 4, // INPUT_CONSOL_OPTION
+            Key.F2 => 2, // INPUT_CONSOL_SELECT
+            Key.F3 => 1, // INPUT_CONSOL_START
+            _ => 0,
+        };
+        if (consol != 0)
+        {
+            A800Native.a800_consol(consol, down);
+            return;
+        }
         int scancode = AtariKeyMap.ToAtariScancode(key, mods);
         if (scancode >= 0)
             A800Native.a800_key(scancode, down);
@@ -907,7 +1070,7 @@ public partial class MainWindow : Window, ICommand
             case "warmstart": Reboot(cold: false); return;
             case "coldstart": Reboot(cold: true); return;
             case "screenshot": DoScreenshot(); return;
-            case "savestate": _ = SaveStateFlow(); return;
+            case "savestate": _ = SaveStateFlow(verbose: false); return;
             case "loadstate": _ = LoadStateFlow(); return;
             case "detachdisks": EjectAllDisks(); return;
             case "disk1": case "disk2": case "disk3": case "disk4":
@@ -968,6 +1131,9 @@ public partial class MainWindow : Window, ICommand
             s.HddDirs = hdirs;
             s.HddReadOnly = A800Native.a800_get_h_read_only() != 0;
             s.HddPatch = A800Native.a800_get_h_patch();
+            s.TapeFile = A800Native.a800_tape_present() != 0 ? A800Native.GetTapeName() : "";
+            s.CartType = A800Native.a800_cart_type();
+            if (s.CartType == 0) s.CartFile = ""; // detach won otherwise
         }
         SettingsService.Save();
         if (_initialized)
