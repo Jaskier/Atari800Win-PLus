@@ -10,7 +10,7 @@ using Atari800.NET.Native;
 
 namespace Atari800.NET;
 
-/// <summary>Cassette panel (Faza 3): attach/new/eject a CAS tape and watch the
+/// <summary>Cassette panel: attach/new/eject a CAS tape and watch the
 /// motor, transfer mode and block position. The motor is driven by the emulated
 /// computer (LOAD/SAVE"",8:), not by this window — like the Win32 TapeDlg.</summary>
 public partial class TapeDialog : Window
@@ -117,7 +117,7 @@ public partial class TapeDialog : Window
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();
 
-    // Honest failure reporting without a status bar of our own (lesson from Faza 2).
+    // Honest failure reporting without a status bar of our own.
     private string Status
     {
         set

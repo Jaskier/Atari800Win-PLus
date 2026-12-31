@@ -137,8 +137,7 @@ internal static partial class A800Native
     [DllImport(Lib)]
     internal static extern void a800_consol(int mask, [MarshalAs(UnmanagedType.I1)] bool down);
 
-    // ---- Faza 3: cassette / tape ----
-
+    // ---- cassette / tape ----
     [DllImport(Lib)]
     internal static extern int a800_tape_insert([MarshalAs(UnmanagedType.LPStr)] string path);
 
@@ -178,8 +177,7 @@ internal static partial class A800Native
         return a800_tape_get_desc(sb, sb.Capacity) != 0 ? sb.ToString() : "";
     }
 
-    // ---- Faza 3: cartridge with type selection ----
-
+    // ---- cartridge with type selection ----
     /// <summary>CARTRIDGE_Insert code: &gt;0 size in KB, 0 = .car header ok
     /// (type already set), negative = error (CANT_OPEN/BAD_FORMAT/BAD_CHECKSUM).</summary>
     [DllImport(Lib)]
@@ -334,7 +332,7 @@ internal static partial class A800Native
     [DllImport(Lib)]
     internal static extern int a800_debug_save_screenshot([MarshalAs(UnmanagedType.LPStr)] string path);
 
-    // ---- Disk drives (Faza 2), drive 0-7 ----
+    // ---- Disk drives, drive 0-7 ----
     /// <summary>0 off, 1 no disk, 2 read-only, 3 read-write.</summary>
     [DllImport(Lib)]
     internal static extern int a800_get_drive_status(int drive);
@@ -357,7 +355,7 @@ internal static partial class A800Native
     [DllImport(Lib)]
     internal static extern void a800_reset_sector_counters();
 
-    // ---- P: host-dir hard disks (Faza 2), slot 0-3 ----
+    // ---- P: host-dir hard disks, slot 0-3 ----
     [DllImport(Lib)]
     internal static extern int a800_get_h_dir(int slot, System.Text.StringBuilder buf, int buflen);
 

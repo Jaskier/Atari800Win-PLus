@@ -7,9 +7,7 @@ namespace Atari800.NET.Native;
 /// <summary>
 /// Physical gamepad source via winmm joyGetPosEx - the portable-adjacent
 /// equivalent of the Win32 port's numen joystick polling. Stick 0/1 map to
-/// Atari ports 0/1 (per-port remapping is Faza 4 item 22). Produces the
-/// core's PORTB-style active-low mask: bits 0=up 1=down 2=left 3=right
-/// 4=trigger, 1 = released (idle 0xFF).
+/// Atari ports 0/1. Produces the core's PORTB-style active-low mask: bits 0=up 1=down 2=left 3=right 4=trigger, 1 = released (idle 0xFF).
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static partial class WinmmJoystick

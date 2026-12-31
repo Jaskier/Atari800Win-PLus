@@ -6,7 +6,7 @@ using Atari800.NET.Native;
 
 namespace Atari800.NET;
 
-/// <summary>Blank ATR creator (Faza 2, "New image..." in Disk drives).</summary>
+/// <summary>Blank ATR creator ("New image..." in Disk drives).</summary>
 public partial class NewDiskDialog : Window
 {
     // preset: sector size, sector count, 128-byte boot sectors

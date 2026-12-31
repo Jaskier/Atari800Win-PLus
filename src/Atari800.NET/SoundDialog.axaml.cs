@@ -32,7 +32,7 @@ public partial class SoundDialog : Window
         StereoCheck.IsCheckedChanged      += (_, _) => { if (!_loading) A800Native.a800_set_sound_stereo(StereoCheck.IsChecked == true); };
         DigitizedCheck.IsCheckedChanged   += (_, _) => { if (!_loading) A800Native.a800_set_sound_digitized(DigitizedCheck.IsChecked == true); };
 
-        // Faza 0.1: closing (X or Close) persists the live core values.
+        // Closing (X or Close) persists the live core values.
         Closed += (_, _) =>
         {
             var s = SettingsService.Current;

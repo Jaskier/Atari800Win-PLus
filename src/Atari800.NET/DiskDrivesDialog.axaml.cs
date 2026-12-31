@@ -10,8 +10,7 @@ using Atari800.NET.Native;
 
 namespace Atari800.NET;
 
-/// <summary>Modeless disk-drive panel: attach / eject / read-only / boot for
-/// D1:-D8:, plus blank-ATR creation (Faza 2).</summary>
+/// <summary>Modeless disk-drive panel: attach / eject / read-only / boot for D1:-D8:, plus blank-ATR creation.</summary>
 public partial class DiskDrivesDialog : Window
 {
     internal static readonly string[] DiskPatterns =

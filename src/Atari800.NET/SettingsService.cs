@@ -27,7 +27,7 @@ public class AppSettings
     public string LastTapeDir { get; set; } = "";
     public string LastCartDir { get; set; } = "";
 
-    // Tape / cartridge attached at the end of the last run (Faza 3).
+    // Tape / cartridge attached at the end of the last run.
     public string TapeFile { get; set; } = "";
     public string CartFile { get; set; } = "";
     public int CartType { get; set; }
@@ -36,7 +36,7 @@ public class AppSettings
     public bool AskBootType { get; set; } = true;
 
     // Disk / hard-disk configuration from the Disk drives.. and Hard disks..
-    // windows: saved on exit, re-mounted on the next launch (Faza 2).
+    // windows: saved on exit, re-mounted on the next launch.
     public string[] DiskPaths { get; set; } = new string[8];
     public bool[] DiskReadOnly { get; set; } = new bool[8];
     public string[] HddDirs { get; set; } = new string[4];

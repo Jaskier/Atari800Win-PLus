@@ -119,7 +119,13 @@
       <MenuItem x:Name="ViewMenu" Header="_View">
         <MenuItem Header="Save _Screenshot (F10)" Click="OnScreenshotClick" />
         <MenuItem x:Name="IndicatorsItem" Header="_Status Indicators (Alt+I)" ToggleType="CheckBox"
-                  IsChecked="True" Click="OnToggleIndicatorsClick" />
+                  IsChecked="True" Click="OnToggleInteratorsClick" />
+        <Separator />
+        <MenuItem Header="_Scaling">
+          <MenuItem x:Name="ScaleSharpItem" Header="_Sharp" ToggleType="Radio" Tag="0" Click="OnScalingClick" />
+          <MenuItem x:Name="ScaleSmoothItem" Header="_Smooth" ToggleType="Radio" Tag="1" Click="OnScalingClick" />
+          <MenuItem x:Name="ScaleScanlinesItem" Header="_Scanlines (shader)" ToggleType="Radio" Tag="2" Click="OnScalingClick" />
+        </MenuItem>
       </MenuItem>
       <MenuItem Header="_Help">
         <MenuItem Header="_About" Click="OnAboutClick" />
@@ -160,7 +166,7 @@
 
     <!-- Status bar: status indicators on the left, replacing the old StatusTray
          panels (MS_SHOW_INDICATORS).
-         shortcut: PAUSED/SIO/REC LEDs need shim backends from Faza 1/2 — add them here. -->
+         shortcut: PAUSED/SIO/REC LEDs need shim backends. -->
     <Border DockPanel.Dock="Bottom" Padding="8,4"
             BorderBrush="#33FFFFFF" BorderThickness="0,1,0,0">
       <DockPanel>
@@ -180,13 +186,21 @@
     </Border>
 
     <Border Background="Black" Padding="4">
-      <Image x:Name="ScreenImage"
-             Stretch="Uniform"
-             HorizontalAlignment="Center"
-             VerticalAlignment="Center"
-             PointerPressed="OnScreenPointerPressed"
-             PointerReleased="OnScreenPointerReleased"
-             PointerMoved="OnScreenPointerMoved" />
+      <Panel>
+        <!-- GPU shader path (Scanlines); sits behind the Image which stays the
+             pointer target (Opacity 0 keeps hit-testing, unlike IsVisible). -->
+        <ScreenShader x:Name="ScreenShader"
+                      PointerPressed="OnScreenPointerPressed"
+                      PointerReleased="OnScreenPointerReleased"
+                      PointerMoved="OnScreenPointerMoved" />
+        <Image x:Name="ScreenImage"
+               Stretch="Uniform"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center"
+               PointerPressed="OnScreenPointerPressed"
+               PointerReleased="OnScreenPointerReleased"
+               PointerMoved="OnScreenPointerMoved" />
+      </Panel>
     </Border>
   </DockPanel>
 </Window>

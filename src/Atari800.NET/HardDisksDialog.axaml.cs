@@ -7,7 +7,7 @@ using Atari800.NET.Native;
 
 namespace Atari800.NET;
 
-/// <summary>P:/H: host-directory drives (Faza 2) on top of devices.c.</summary>
+/// <summary>P:/H: host-directory drives on top of devices.c.</summary>
 public partial class HardDisksDialog : Window
 {
     private readonly TextBox[] _dir = new TextBox[4];

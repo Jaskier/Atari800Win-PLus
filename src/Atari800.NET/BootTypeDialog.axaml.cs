@@ -4,7 +4,7 @@ using Avalonia.Interactivity;
 namespace Atari800.NET;
 
 /// <summary>Chooses how the machine boots after an image is opened
-/// (Faza 3). The Win32 version is per-media; here one dialog covers
+/// The Win32 version is per-media; here one dialog covers
 /// ROM / cartridge / disk with a "don't ask again" escape hatch.</summary>
 public partial class BootTypeDialog : Window
 {

@@ -65,7 +65,7 @@ public partial class MainWindow : Window, ICommand
         // KeyDown in the tunnel before Menu can use arrows for focus navigation.
         AddHandler(KeyDownEvent, OnKeyDownTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
         // Layout-produced characters (AltGr, IME, non-US keyboards) arrive as TextInput;
-        // physical-key injection above stays for US positions (Faza 4, item 23).
+        // physical-key injection above stays for US positions.
         AddHandler(TextInputEvent, OnTextInputTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
         // Delta-mode mouse capture (no OS warp): pointer is captured to the Window, so
         // moves past the Image still arrive — accumulate them at the window level.
@@ -134,7 +134,7 @@ public partial class MainWindow : Window, ICommand
         A800Native.a800_set_h_read_only(st.HddReadOnly ? 1 : 0);
         A800Native.a800_set_h_patch(st.HddPatch);
 
-        // Re-attach last session's tape and cartridge (Faza 3).
+        // Re-attach last session's tape and cartridge
         if (!string.IsNullOrEmpty(st.TapeFile) && File.Exists(st.TapeFile))
             A800Native.a800_tape_insert(st.TapeFile);
         if (!string.IsNullOrEmpty(st.CartFile) && File.Exists(st.CartFile))
@@ -374,7 +374,7 @@ public partial class MainWindow : Window, ICommand
         StatusText.Text = "Colours reset";
     }
 
-    // ---- Atari→Options toggles (Faza 1 #7): SIO/H:/P:/R:/BASIC/collisions --
+    // ---- Atari→Options toggles: SIO/H:/P:/R:/BASIC/collisions --
 
     private void OnCoreOptionClick(object? sender, RoutedEventArgs e)
     {
@@ -465,8 +465,7 @@ public partial class MainWindow : Window, ICommand
 
     // ---- live screen controls driven by DisplayDialog ---------------------
 
-    /// <summary>Applies a screen stretch mode chosen in the Display dialog and
-    /// records it in the settings (Faza 0.1).</summary>
+    /// <summary>Applies a screen stretch mode chosen in the Display dialog and records it in the settings</summary>
     public void SetScreenStretch(Stretch stretch)
     {
         ScreenImage.Stretch = stretch;
@@ -481,7 +480,7 @@ public partial class MainWindow : Window, ICommand
         SettingsService.Current.Interpolation = mode == BitmapInterpolationMode.HighQuality ? 1 : 0;
     }
 
-    // ---- disk drives (Faza 2) ------------------------------------------------
+    // ---- disk drives ------------------------------------------------
 
     private DiskDrivesDialog? _diskDrives;
     private TapeDialog? _tapeDialog;
@@ -828,7 +827,7 @@ public partial class MainWindow : Window, ICommand
                         continue;
                     }
                     A800Native.a800_step();
-                    // Physical gamepads -> Atari ports (Faza 4 item 19): stick N ->
+                    // Physical gamepads -> Atari ports: stick N ->
                     // port N; the core applies block-opposite/autofire/multijoy.
                     if (OperatingSystem.IsWindows())
                     {
@@ -841,7 +840,7 @@ public partial class MainWindow : Window, ICommand
                     // Mouse capture: the OS cursor's offset from the screen centre
                     // is this frame's movement (re-centred below).
                     if (_mouseCaptured) PollMouseCapture();
-                    // fps counter for the status bar indicators (Faza 0.3)
+                    // fps counter for the status bar indicators
                     fpsFrames++;
                     if (sw.ElapsedTicks - fpsMark >= Stopwatch.Frequency)
                     {
@@ -850,7 +849,7 @@ public partial class MainWindow : Window, ICommand
                         fpsFrames = 0;
                         Dispatcher.UIThread.Post(() => FpsText.Text = $"{fps} fps");
                     }
-                    // drive activity + sector counters for the status bar (Faza 2)
+                    // drive activity + sector counters for the status bar
                     if (fpsFrames % 8 == 0)
                     {
                         int leds = 0;
@@ -993,7 +992,7 @@ public partial class MainWindow : Window, ICommand
             A800Native.a800_key(scancode, down);
     }
 
-    // ---- Mouse capture (Faza 4, item 20) -------------------------------
+    // ---- Mouse capture  -------------------------------
 
     private bool _mouseCaptured;
     private PixelPoint _cursorRestorePos;
@@ -1273,7 +1272,7 @@ public partial class MainWindow : Window, ICommand
         SettingsService.Save();
     }
 
-    // MainWindow doubles as the command sink for the hotkey table (Faza 0.2) —
+    // MainWindow doubles as the command sink for the hotkey table —
     // every KeyBinding carries its command id as CommandParameter.
     bool ICommand.CanExecute(object? parameter) => true;
     void ICommand.Execute(object? parameter) => RunCommand(parameter as string);
