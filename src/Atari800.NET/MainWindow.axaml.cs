@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -216,6 +217,37 @@ public partial class MainWindow : Window, ICommand
     }
 
     private void OnResetClick(object? sender, RoutedEventArgs e) => Reboot(cold: true);
+
+    // ---- Toolbar "Atari keys" group ------------------------------------
+    // ToggleButton handlers: checked = key held down, unchecked = released.
+    private void OnAtariKeyToggle(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton btn) return;
+        switch (btn.Tag as string)
+        {
+            // Console keys pull the CONSOL ($D01F) lines: masks match INPUT_CONSOL_*.
+            case "option": A800Native.a800_consol(4, btn.IsChecked == true); break;
+            case "select": A800Native.a800_consol(2, btn.IsChecked == true); break;
+            case "start":  A800Native.a800_consol(1, btn.IsChecked == true); break;
+            case "help":
+                // shortcut: AKEY_HELP (0x11) shares the shim's single g_key_code slot
+                // with physical typing, so a keystroke while latched drops Help and
+                // releasing the latch drops a still-held physical key. Upgrade: per-key
+                // state (bitmask) in a800_shim.c when held-key combos are needed.
+                A800Native.a800_key(0x11, btn.IsChecked == true); // AKEY_HELP
+                break;
+        }
+    }
+
+    // Atari keyboard RESET key: warm reset, RAM kept — unlike the Emulator-group
+    // Reset (full reboot). a800_boot works live: the core re-enters at the reset
+    // vector while the frame loop runs, like the real hardware key.
+    private void OnAtariResetClick(object? sender, RoutedEventArgs e)
+    {
+        if (!A800Native.a800_is_started()) { StatusText.Text = "Not started"; return; }
+        A800Native.a800_boot(0);
+        StatusText.Text = "Atari RESET (warm)";
+    }
 
     private void OnPauseClick(object? sender, RoutedEventArgs e) => TogglePause();
     private void OnFullSpeedClick(object? sender, RoutedEventArgs e) => SetFullSpeed(!_fullSpeed);

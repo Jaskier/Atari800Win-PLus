@@ -5,9 +5,40 @@
         mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="560"
         x:Class="Atari800.NET.MainWindow"
         Title="Atari800 .NET"
-        Width="720" Height="560"
+        Width="900" Height="560"
         MinWidth="400" MinHeight="320"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
         KeyDown="OnKeyDown" KeyUp="OnKeyUp">
+  <Window.Styles>
+    <!-- Classic GroupBox look (WinForms-style): thin frame whose top edge is broken
+         by the caption. The caption Border masks the frame line with the window
+         background — both share SolidBackgroundFillColorBaseBrush, pinned on Window
+         so the mask always matches. -->
+    <Style Selector="GroupBox">
+      <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}"/>
+      <Setter Property="Padding" Value="8,11"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid>
+            <Border Margin="0,9,0,0" Padding="{TemplateBinding Padding}" BorderThickness="1"
+                    BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}">
+              <ContentPresenter Content="{TemplateBinding Content}"/>
+            </Border>
+            <!-- VerticalAlignment Top: a stretched mask would hide the leftmost buttons -->
+            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4,0,0,0" Padding="4,0"
+                    Background="{TemplateBinding Background}">
+              <ContentPresenter Content="{TemplateBinding Header}"/>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="GroupBox Button, GroupBox ToggleButton">
+      <!-- Fluent2 gives Button and ToggleButton different default Padding; equalize
+           so both toolbar groups render the same height. -->
+      <Setter Property="Padding" Value="10,5"/>
+    </Style>
+  </Window.Styles>
   <DockPanel LastChildFill="True">
     <!-- Menu bar -->
     <Menu x:Name="MainMenu" DockPanel.Dock="Top">
@@ -95,12 +126,36 @@
       </MenuItem>
     </Menu>
 
-    <!-- Toolbar -->
-    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6"
+    <!-- Toolbar: Emulator control + Atari special keys -->
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10"
                 Margin="8" VerticalAlignment="Center">
-      <Button x:Name="StartButton" Click="OnStartClick" Content="Start" />
-      <Button x:Name="StopButton" Click="OnStopClick" Content="Stop" IsEnabled="False" />
-      <Button x:Name="ResetButton" Click="OnResetClick" Content="Reset" IsEnabled="False" />
+      <GroupBox Header="Emulator">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button x:Name="StartButton" Click="OnStartClick" Content="Start" />
+          <Button x:Name="StopButton" Click="OnStopClick" Content="Stop" IsEnabled="False" />
+          <Button x:Name="ResetButton" Click="OnResetClick" Content="Reset" IsEnabled="False" />
+        </StackPanel>
+      </GroupBox>
+      <!-- Console/keyboard keys latch while checked: a momentary mouse press could
+           never be held together with Atari RESET (Option+Reset, Select+Reset). -->
+      <GroupBox Header="Atari keys">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <ToggleButton x:Name="AtariHelpButton" Content="Help" Tag="help"
+                        Click="OnAtariKeyToggle"
+                        ToolTip.Tip="Help key (XL/XE), held while selected" />
+          <ToggleButton x:Name="AtariStartButton" Content="Start" Tag="start"
+                        Click="OnAtariKeyToggle"
+                        ToolTip.Tip="Console START key, held while selected (F3)" />
+          <ToggleButton x:Name="AtariSelectButton" Content="Select" Tag="select"
+                        Click="OnAtariKeyToggle"
+                        ToolTip.Tip="Console SELECT key, held while selected (F2)" />
+          <ToggleButton x:Name="AtariOptionButton" Content="Option" Tag="option"
+                        Click="OnAtariKeyToggle"
+                        ToolTip.Tip="Console OPTION key, held while selected (F1)" />
+          <Button x:Name="AtariResetButton" Click="OnAtariResetClick" Content="Reset"
+                  ToolTip.Tip="Atari keyboard RESET key (warm reset, RAM kept). Hold Option or Select first for no-DOS / disk boot." />
+        </StackPanel>
+      </GroupBox>
     </StackPanel>
 
     <!-- Status bar: status indicators on the left, replacing the old StatusTray
