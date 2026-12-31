@@ -220,7 +220,31 @@ internal static partial class A800Native
     [DllImport(Lib)]
     internal static extern int a800_get_mouse_mode();
 
+    /// <summary>Relative mouse motion since last frame (accumulates in the
+    /// core until INPUT_Frame consumes it). Buttons: 0 = button 1, 1 = button 2.
+    /// The core ignores mouse state unless a800_set_mouse_capture(1).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_mouse_capture(int on);
+
+    [DllImport(Lib)]
+    internal static extern void a800_mouse_move(int dx, int dy);
+
+    [DllImport(Lib)]
+    internal static extern void a800_mouse_button(int button, int down);
+
+    /// <summary>Mouse->Atari scaling, 1..10 (core default 3).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_mouse_speed(int speed);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_mouse_speed();
+
     /// <summary>Set the autofire rate for a joystick port (0..3).</summary>
+    /// <summary>Set a port's raw stick mask (PORTB active-low: bit0 up, 1 down,
+    /// 2 left, 3 right, 4 fire; 1 = released, idle 0xFF).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_joystick(int port, int mask);
+
     [DllImport(Lib)]
     internal static extern void a800_set_joy_autofire(int port, int rate);
 

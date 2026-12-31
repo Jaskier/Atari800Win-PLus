@@ -68,6 +68,7 @@ public partial class MainWindow : Window, ICommand
         // resumes itself (the user un-pauses with F9 / the menu).
         Deactivated += (_, _) =>
         {
+            SetMouseCaptured(false); // Alt-Tab releases the captured mouse (F12 re-captures)
             if (SettingsService.Current.PauseOnDeactivated && !_paused && _cts != null)
                 SetPaused(true);
         };
@@ -408,6 +409,15 @@ public partial class MainWindow : Window, ICommand
 
     private void OnKeyboardDialogClick(object? sender, RoutedEventArgs e)
         => new KeyboardDialog().Show();
+
+    private void OnMouseDialogClick(object? sender, RoutedEventArgs e)
+    {
+        // MouseDialog persists itself on close; here we only drop a live capture
+        // whose device was just switched to None.
+        var d = new MouseDialog();
+        d.Closed += (_, _) => { if (A800Native.a800_get_mouse_mode() == 0) SetMouseCaptured(false); };
+        d.Show();
+    }
 
     private void OnPerformanceClick(object? sender, RoutedEventArgs e)
         => new PerformanceDialog(this).Show();
@@ -780,6 +790,19 @@ public partial class MainWindow : Window, ICommand
                         continue;
                     }
                     A800Native.a800_step();
+                    // Physical gamepads -> Atari ports (Faza 4 item 19): stick N ->
+                    // port N; the core applies block-opposite/autofire/multijoy.
+                    if (OperatingSystem.IsWindows())
+                    {
+                        // Physical gamepads -> Atari ports (mapping set in Joystick dialog).
+                        int gs0 = SettingsService.Current.JoyPort0Stick;
+                        int gs1 = SettingsService.Current.JoyPort1Stick;
+                        A800Native.a800_set_joystick(0, gs0 < 0 ? (byte)0xFF : WinmmJoystick.ReadMask(gs0));
+                        A800Native.a800_set_joystick(1, gs1 < 0 ? (byte)0xFF : WinmmJoystick.ReadMask(gs1));
+                    }
+                    // Mouse capture: the OS cursor's offset from the screen centre
+                    // is this frame's movement (re-centred below).
+                    if (_mouseCaptured) PollMouseCapture();
                     // fps counter for the status bar indicators (Faza 0.3)
                     fpsFrames++;
                     if (sw.ElapsedTicks - fpsMark >= Stopwatch.Frequency)
@@ -902,6 +925,90 @@ public partial class MainWindow : Window, ICommand
             A800Native.a800_key(scancode, down);
     }
 
+    // ---- Mouse capture (Faza 4, item 20) -------------------------------
+
+    private bool _mouseCaptured;
+    private Win32Mouse.POINT _cursorRestorePos;
+    private PixelPoint _mouseCenter; // screen-image centre, physical pixels
+
+    private void ToggleMouseCapture()
+    {
+        if (!_initialized) return;
+        if (_cts == null)
+        {
+            StatusText.Text = "Start the machine before capturing the mouse";
+            return;
+        }
+        if (A800Native.a800_get_mouse_mode() == 0)
+        {
+            StatusText.Text = "Mouse device is off - choose one in Options > Mouse...";
+            return;
+        }
+        SetMouseCaptured(!_mouseCaptured);
+    }
+
+    private void SetMouseCaptured(bool on)
+    {
+        if (_mouseCaptured == on) return;
+        if (on && (!_initialized || _cts == null || !OperatingSystem.IsWindows())) return;
+        _mouseCaptured = on;
+        // Core-side gate: input.c drops all mouse state without IS_CAPTURE_MOUSE.
+        A800Native.a800_set_mouse_capture(on ? 1 : 0);
+        ScreenImage.Cursor = on ? new Avalonia.Input.Cursor(StandardCursorType.None) : Cursor.Default;
+        if (on)
+        {
+            Win32Mouse.GetCursorPos(out _cursorRestorePos);
+            TrackMouseCenter();
+            Win32Mouse.SetCursorPos(_mouseCenter.X, _mouseCenter.Y);
+        }
+        else
+        {
+            A800Native.a800_mouse_button(0, 0);
+            A800Native.a800_mouse_button(1, 0);
+            if (OperatingSystem.IsWindows())
+                Win32Mouse.SetCursorPos(_cursorRestorePos.X, _cursorRestorePos.Y);
+        }
+        StatusText.Text = on ? "Mouse captured - F12 releases" : "Mouse released";
+    }
+
+    /// <summary>Screen-image centre in physical screen pixels (UI thread only).</summary>
+    private void TrackMouseCenter()
+        => _mouseCenter = ScreenImage.PointToScreen(new Point(ScreenImage.Bounds.Width / 2, ScreenImage.Bounds.Height / 2));
+
+    /// <summary>Frame-loop half of the capture trick: whatever offset the OS
+    /// cursor has from the centre is the movement of this frame; re-centre after.</summary>
+    private void PollMouseCapture()
+    {
+        if (!Win32Mouse.GetCursorPos(out var p)) return;
+        int dx = p.X - _mouseCenter.X;
+        int dy = p.Y - _mouseCenter.Y;
+        if (dx != 0 || dy != 0)
+        {
+            A800Native.a800_mouse_move(dx, dy);
+            Win32Mouse.SetCursorPos(_mouseCenter.X, _mouseCenter.Y);
+        }
+    }
+
+    private void OnScreenPointerPressed(object? sender, PointerPressedEventArgs e) => ScreenMouseButton(e);
+    private void OnScreenPointerReleased(object? sender, PointerReleasedEventArgs e) => ScreenMouseButton(e);
+
+    /// <summary>Sync both mouse-button bits to the current pressed state while
+    /// captured (state-sync, not edge — press and release both land here).</summary>
+    private void ScreenMouseButton(PointerEventArgs e)
+    {
+        if (!_mouseCaptured) return;
+        var p = e.GetCurrentPoint(ScreenImage).Properties;
+        A800Native.a800_mouse_button(0, p.IsLeftButtonPressed ? 1 : 0);
+        A800Native.a800_mouse_button(1, p.IsRightButtonPressed ? 1 : 0);
+        e.Handled = true;
+    }
+
+    private void OnScreenPointerMoved(object? sender, PointerEventArgs e)
+    {
+        // Window may have moved/resized between frames — keep the centre fresh.
+        if (_mouseCaptured) TrackMouseCenter();
+    }
+
     // ---- Settings persistence, hotkeys, indicators, screenshot ------
 
     /// <summary>Best-effort "start in last used folder" for file pickers.
@@ -946,6 +1053,8 @@ public partial class MainWindow : Window, ICommand
         A800Native.a800_set_joy_block_opposite(s.JoyBlockOpposite);
         A800Native.a800_set_joy_multijoy(s.JoyMultijoy);
         A800Native.a800_set_joy_5200_calib(s.Joy5200Min, s.Joy5200Center, s.Joy5200Max);
+        A800Native.a800_set_mouse(Math.Clamp(s.MousePort, 0, 3), Math.Clamp(s.MouseMode, 0, 9));
+        A800Native.a800_set_mouse_speed(Math.Clamp(s.MouseSpeed, 1, 10));
 
         AtariKeyMap.ArrowMode = (AtariKeyMap.ArrowKeyMode)s.ArrowMode;
     }
@@ -973,6 +1082,9 @@ public partial class MainWindow : Window, ICommand
         s.Joy5200Min = A800Native.a800_get_joy_5200_min();
         s.Joy5200Center = A800Native.a800_get_joy_5200_center();
         s.Joy5200Max = A800Native.a800_get_joy_5200_max();
+        s.MouseMode = A800Native.a800_get_mouse_mode();
+        s.MousePort = A800Native.a800_get_mouse_port();
+        s.MouseSpeed = A800Native.a800_get_mouse_speed();
         s.PalettePreset = A800Native.a800_get_palette_preset();
         s.ArrowMode = (int)AtariKeyMap.ArrowMode;
     }
@@ -1070,6 +1182,7 @@ public partial class MainWindow : Window, ICommand
             case "warmstart": Reboot(cold: false); return;
             case "coldstart": Reboot(cold: true); return;
             case "screenshot": DoScreenshot(); return;
+            case "capturemouse": ToggleMouseCapture(); return;
             case "savestate": _ = SaveStateFlow(verbose: false); return;
             case "loadstate": _ = LoadStateFlow(); return;
             case "detachdisks": EjectAllDisks(); return;

@@ -194,6 +194,15 @@ A800_API void a800_set_collisions_enabled(int on);
 A800_API void a800_set_mouse(int port, int mode);
 A800_API int  a800_get_mouse_port(void);
 A800_API int  a800_get_mouse_mode(void);
+/* Relative mouse motion (accumulates until INPUT_Frame consumes it) and
+   buttons (0 = button 1, 1 = button 2; down != 0 = pressed). The core only
+   honours mouse state while a800_set_mouse_capture(1) is in effect. */
+A800_API void a800_set_mouse_capture(int on);
+A800_API void a800_mouse_move(int dx, int dy);
+A800_API void a800_mouse_button(int button, int down);
+/* Mouse->Atari scaling, 1..10 (default 3). */
+A800_API void a800_set_mouse_speed(int speed);
+A800_API int  a800_get_mouse_speed(void);
 /* Autofire rate for a joystick port (0=off, 1-7=rate). port: 0-3. */
 A800_API void a800_set_joy_autofire(int port, int rate);
 A800_API int  a800_get_joy_autofire(int port);

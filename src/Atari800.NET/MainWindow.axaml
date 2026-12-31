@@ -83,6 +83,7 @@
         <MenuItem Header="_Sound..." Click="OnSoundDialogClick" InputGesture="Alt+S" />
         <MenuItem Header="_Joystick..." Click="OnJoystickDialogClick" InputGesture="Alt+J" />
         <MenuItem Header="_Keyboard..." Click="OnKeyboardDialogClick" InputGesture="Alt+K" />
+        <MenuItem Header="_Mouse..." Click="OnMouseDialogClick" InputGesture="Alt+M" />
       </MenuItem>
       <MenuItem x:Name="ViewMenu" Header="_View">
         <MenuItem Header="Save _Screenshot (F10)" Click="OnScreenshotClick" />
@@ -127,7 +128,10 @@
       <Image x:Name="ScreenImage"
              Stretch="Uniform"
              HorizontalAlignment="Center"
-             VerticalAlignment="Center" />
+             VerticalAlignment="Center"
+             PointerPressed="OnScreenPointerPressed"
+             PointerReleased="OnScreenPointerReleased"
+             PointerMoved="OnScreenPointerMoved" />
     </Border>
   </DockPanel>
 </Window>

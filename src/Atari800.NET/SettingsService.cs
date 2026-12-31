@@ -77,9 +77,16 @@ public class AppSettings
     public int[] JoyAutofire { get; set; } = new int[4];
     public bool JoyBlockOpposite { get; set; }
     public bool JoyMultijoy { get; set; }
+    // Windows stick id per Atari port (-1 = none); combo in JoystickDialog.
+    public int JoyPort0Stick { get; set; } = 0;
+    public int JoyPort1Stick { get; set; } = 1;
     public int Joy5200Min { get; set; } = 33;
     public int Joy5200Center { get; set; } = 126;
     public int Joy5200Max { get; set; } = 222;
+    // Mouse -> Atari device (INPUT_MOUSE_* 0..9), port 0..3, speed 1..10.
+    public int MouseMode { get; set; }
+    public int MousePort { get; set; }
+    public int MouseSpeed { get; set; } = 3;
 }
 
 public static class SettingsService

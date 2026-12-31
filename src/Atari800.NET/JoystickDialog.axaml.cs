@@ -8,9 +8,9 @@ namespace Atari800.NET;
 /// <summary>
 /// Joystick dialog — autofire per port, block-opposite-directions, MultiJoy4
 /// and the 5200 analog-stick calibration. Mirrors the original Win+ "Joystick
-/// control" dialog. Note: this port does not yet capture a physical or
-/// keyboard joystick input source, so these controls configure core state
-/// (INPUT_joy_*) rather than a live device.
+/// control" dialog. Physical gamepads are polled from the frame loop via
+/// winmm (WinmmJoystick) into a800_set_joystick; these controls configure
+/// the core-side behaviour (INPUT_joy_*).
 /// </summary>
 public partial class JoystickDialog : Window
 {
@@ -31,6 +31,9 @@ public partial class JoystickDialog : Window
         CalibMin.ValueChanged    += (_, _) => ApplyCalibration();
         CalibCenter.ValueChanged += (_, _) => ApplyCalibration();
         CalibMax.ValueChanged    += (_, _) => ApplyCalibration();
+
+        Gp0.SelectionChanged += (_, _) => ApplyGamepad(0, Gp0);
+        Gp1.SelectionChanged += (_, _) => ApplyGamepad(1, Gp1);
 
         // Closing (X or Close) persists the live core values.
         Closed += (_, _) =>
@@ -60,6 +63,10 @@ public partial class JoystickDialog : Window
         CalibCenter.Value = Math.Clamp(A800Native.a800_get_joy_5200_center(), 0, 255);
         CalibMax.Value    = Math.Clamp(A800Native.a800_get_joy_5200_max(), 0, 255);
 
+        // combo index = stick id + 1 (0 = None)
+        Gp0.SelectedIndex = Math.Clamp(SettingsService.Current.JoyPort0Stick + 1, 0, 4);
+        Gp1.SelectedIndex = Math.Clamp(SettingsService.Current.JoyPort1Stick + 1, 0, 4);
+
         _loading = false;
     }
 
@@ -73,6 +80,15 @@ public partial class JoystickDialog : Window
     {
         if (_loading) return;
         A800Native.a800_set_joy_5200_calib((int)(CalibMin.Value ?? 0), (int)(CalibCenter.Value ?? 0), (int)(CalibMax.Value ?? 0));
+    }
+
+    private void ApplyGamepad(int port, ComboBox combo)
+    {
+        if (_loading) return;
+        var s = SettingsService.Current;
+        if (port == 0) s.JoyPort0Stick = combo.SelectedIndex - 1;
+        else s.JoyPort1Stick = combo.SelectedIndex - 1;
+        SettingsService.Save();
     }
 
     private void OnCloseClick(object? sender, RoutedEventArgs e) => Close();

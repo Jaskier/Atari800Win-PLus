@@ -682,6 +682,13 @@ A800_API int a800_debug_trig(void)
     return v;
 }
 
+/* Raw pot line input (0..255): mouse X/Y land here in ST/AMIGA/TRAK/PAD modes. */
+A800_API int a800_debug_pot(int n)
+{
+    if (n < 0 || n > 7) return -1;
+    return POKEY_POT_input[n];
+}
+
 /* Packed POKEY keyboard state: IRQEN | IRQST<<8 | SKSTAT<<16 | KBCODE<<24 */
 A800_API int a800_debug_pokey(void)
 {
@@ -958,6 +965,38 @@ void a800_set_mouse(int port, int mode)
 
 int a800_get_mouse_port(void) { return INPUT_mouse_port; }
 int a800_get_mouse_mode(void) { return INPUT_mouse_mode; }
+
+/* Relative motion accumulates until INPUT_Frame consumes it (input.c:647
+   applies delta * INPUT_mouse_speed). Buttons: 0 = button 1, 1 = button 2. */
+
+/* input.c ignores ALL mouse state unless IS_CAPTURE_MOUSE is set in g_Input.ulState
+   (input.c:639 __PLUS gate, normally set by the Win32 WndSetMouseStatus). */
+void a800_set_mouse_capture(int on)
+{
+    if (on) g_Input.ulState |= IS_CAPTURE_MOUSE;
+    else    g_Input.ulState &= ~IS_CAPTURE_MOUSE;
+}
+
+void a800_mouse_move(int dx, int dy)
+{
+    INPUT_mouse_delta_x += dx;
+    INPUT_mouse_delta_y += dy;
+}
+
+void a800_mouse_button(int button, int down)
+{
+    if (button < 0 || button > 1) return;
+    if (down) INPUT_mouse_buttons |= 1 << button;
+    else      INPUT_mouse_buttons &= ~(1 << button);
+}
+
+/* Mouse->Atari scaling (input.c uses INPUT_mouse_speed; 1..10, default 3). */
+void a800_set_mouse_speed(int speed)
+{
+    if (speed < 1 || speed > 10) return;
+    INPUT_mouse_speed = speed;
+}
+int a800_get_mouse_speed(void) { return INPUT_mouse_speed; }
 
 void a800_set_joy_autofire(int port, int rate)
 {

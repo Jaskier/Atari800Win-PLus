@@ -30,6 +30,8 @@ public partial class App : Application
                 _ = new TapeDialog();
                 _ = new CartridgeTypeDialog(8, 1);
                 _ = new BootTypeDialog("selftest.atr", 2);
+                _ = new MouseDialog();
+                _ = new JoystickDialog();
                 DispatcherTimer.RunOnce(() => desktop.Shutdown(), TimeSpan.FromMilliseconds(1200));
                 base.OnFrameworkInitializationCompleted();
                 return;
