@@ -127,8 +127,8 @@ Log emulatora: `emulator.log` obok exe (podgląd: menu Help → View Emulator Lo
   skalowanie (Nearest/Bilinear/Cubic), pełny ekran, reset kolorów.
 - **Nośniki**: 5 stacji dysków (D1–D4 + P:, wirtualna stacja zapisująca
   obok exe jako `P*.atr`), write-protect, kolejka wymiany (karuzela),
-  boot normal/cartridge, obrót napędu; taśma: CAS/A8C/WAV, play/rewind/FKeys,
-  nagrywanie do WAV; menedżer plików `.at2` (dyski twarde, partycje).
+  boot normal/cartridge, obrót napędu; taśma: odczyt CAS/A8C/WAV,
+  play/rewind/FKeys, tryb SAVE (zapis sterowany z ATARI, np. `SAVE"",8:`);
 - **Narzędzia**: trener (wczytywanie tabel, wyszukiwarka, translacja ATASCII),
   lista patchy (PA/CT), save/load state (+ verbose), screenshot PNG (F10),
   konwersje: ROM/BIN→CAR (obszar, nagłówek, inicjalizacja), XFD→ATR, DCM→ATR,
