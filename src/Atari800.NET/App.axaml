@@ -7,4 +7,17 @@
     <Application.Styles>
         <Fluent2Theme />
     </Application.Styles>
+
+    <TrayIcon.Icons>
+      <TrayIcons>
+        <TrayIcon Icon="avares://Atari800.NET/Assets/AtariXL.ico" ToolTipText="Atari800.NET">
+          <TrayIcon.Menu>
+            <NativeMenu>
+              <NativeMenuItem Header="Show / Hide" />
+              <NativeMenuItem Header="Exit" />
+            </NativeMenu>
+          </TrayIcon.Menu>
+        </TrayIcon>
+      </TrayIcons>
+    </TrayIcon.Icons>
 </Application>

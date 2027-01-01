@@ -56,6 +56,7 @@ public partial class MainWindow : Window, ICommand
         AskBootItem.IsChecked = st.AskBootType;
         SyncArtifactingChecks();
         SyncSoundToggleChecks();
+        SyncCrashChecks();
         StatusIndicators.IsVisible = st.ShowStatusIndicators;
 
         FrameLoop.FullSpeed = st.FullSpeed;
@@ -77,6 +78,17 @@ public partial class MainWindow : Window, ICommand
             ReleaseMouseCapture(); // Alt-Tab releases the captured mouse (F12 re-captures)
             if (SettingsService.Current.PauseOnDeactivated && !FrameLoop.Paused && FrameLoop.IsRunning)
                 SetPaused(true);
+            if (SettingsService.Current.StopWhenInactive && FrameLoop.IsRunning)
+            {
+                _stoppedByInactive = true;
+                StopFrameLoop();
+            }
+        };
+        Activated += (_, _) =>
+        {
+            if (!_stoppedByInactive) return; // resume only what losing focus stopped
+            _stoppedByInactive = false;
+            StartFrameLoop();
         };
     }
 
@@ -129,14 +141,29 @@ public partial class MainWindow : Window, ICommand
             ResetButton.IsEnabled = true;
             StatusText.Text = $"Ready — {EmulatorNetCore.FramebufferWidth}x{EmulatorNetCore.FramebufferHeight} @ {romDir}" +
                 (restored > 0 ? $" · {restored} disk(s) restored" : "");
+
+            // A media path passed on the command line (file association, item 38):
+            // mount it and start the machine with it.
+            foreach (string arg in Environment.GetCommandLineArgs().Skip(1))
+                if (File.Exists(arg) && OpenMediaPath(arg))
+                {
+                    _cliMediaOpened = true;
+                    OnStartClick(null, new RoutedEventArgs());
+                    if (_cliBootCart) EmulatorNetCore.Boot(1);
+                    break;
+                }
         }
         else
         {
             StartButton.IsEnabled = false;
             ResetButton.IsEnabled = false;
             StatusText.Text = "ROM files missing — configure paths via Atari → ROM images...";
-            new RomMissingDialog(this).Show();
+            if (!SettingsService.IsFresh) new RomMissingDialog(this).Show(); // first run gets the wizard instead
         }
+
+        // First run (no settings.json existed): ROM folder + associations wizard.
+        if (SettingsService.IsFresh && !_cliMediaOpened)
+            new FirstRunWizard(this).ShowDialog(this);
     }
 
     /// <summary>Verification mode: cold-start + run 120 frames so the dump captures
@@ -267,11 +294,80 @@ public partial class MainWindow : Window, ICommand
         PauseItem.IsChecked = FrameLoop.Paused && FrameLoop.IsRunning;
         FullSpeedItem.IsChecked = FrameLoop.FullSpeed;
         PauseDeactItem.IsChecked = SettingsService.Current.PauseOnDeactivated;
+        StopInactItem.IsChecked = SettingsService.Current.StopWhenInactive;
+        ConfirmExitItem.IsChecked = SettingsService.Current.ConfirmOnExit;
     }
 
-    // ---- menu handlers (#19) -------------------------------------------
+    // ---- menu handlers -------------------------------------------
 
     private void OnExitClick(object? sender, RoutedEventArgs e) => Close();
+
+    // ---- exit confirm / tray / clear settings -----------------
+
+    private bool _exitConfirmed;
+    private bool _stoppedByInactive;
+    private bool _cliMediaOpened;
+
+    /// <summary>Tray "Exit": leave without the confirm dialog.</summary>
+    public void ForceExit()
+    {
+        _exitConfirmed = true;
+        Close();
+    }
+
+    private void OnStopInactClick(object? sender, RoutedEventArgs e) =>
+        SettingsService.Current.StopWhenInactive = StopInactItem.IsChecked == true;
+
+    private void OnConfirmExitClick(object? sender, RoutedEventArgs e) =>
+        SettingsService.Current.ConfirmOnExit = ConfirmExitItem.IsChecked == true;
+
+    private async void OnClearSettingsClick(object? sender, RoutedEventArgs e)
+    {
+        if (!await AskConfirmAsync("Clear all settings", "Delete the saved settings and restore the defaults?\nRestart the app to apply them.", "Delete"))
+            return;
+        SettingsService.DeleteAll();
+        UpdateRunMenuChecks();
+        StatusText.Text = "Settings cleared — restart the app to apply defaults";
+    }
+
+    private async Task AskConfirmAndExitAsync()
+    {
+        if (await AskConfirmAsync("Exit", "Exit Atari800.NET?", "Exit"))
+            ForceExit();
+    }
+
+    /// <summary>Two-choice modal (Avalonia ships no MessageBox).</summary>
+    private Task<bool> AskConfirmAsync(string title, string message, string yesLabel)
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
+        var t = new Window
+        {
+            Title = title,
+            SizeToContent = SizeToContent.Height,
+            Width = 360,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        var yes = new Button { Content = yesLabel, MinWidth = 90 };
+        yes.Click += (_, _) => { tcs.TrySetResult(true); t.Close(); };
+        var no = new Button { Content = "Cancel", MinWidth = 90 };
+        no.Click += (_, _) => { tcs.TrySetResult(false); t.Close(); };
+        row.Children.Add(yes);
+        row.Children.Add(no);
+        t.Content = new StackPanel
+        {
+            Margin = new Avalonia.Thickness(16),
+            Spacing = 14,
+            Children =
+            {
+                new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                row,
+            },
+        };
+        t.ShowDialog(this);
+        return tcs.Task;
+    }
 
     private void OnMachineClick(object? sender, RoutedEventArgs e)
     {
@@ -754,7 +850,8 @@ public partial class MainWindow : Window, ICommand
                 if (PerfTestOverlay.IsVisible) PerfTestFps.Text = $"{fps} fps";
             }),
             onDriveActivity: (mask, secR, secW) => Dispatcher.UIThread.Post(() => UpdateDriveIndicators(mask, secR, secW)),
-            afterStep: () => { if (MouseCapture.Captured) MouseCapture.Poll(); });
+            afterStep: () => { if (MouseCapture.Captured) MouseCapture.Poll(); },
+            onCrash: OnAtariCrash);
     }
 
     private void StopFrameLoop()
@@ -770,6 +867,12 @@ public partial class MainWindow : Window, ICommand
 
     private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F8 && EmulatorNetCore.IsStarted && !EmulatorNetCore.MonitorActive)
+        {
+            OpenMonitorWindow();
+            e.Handled = true; // never reaches the Atari (original used F8 too)
+            return;
+        }
         if (KeyboardInput.HandleKeyDown(e.Key, e.KeyModifiers))
             e.Handled = true; // do not let Menu treat arrows as focus navigation
     }
@@ -982,6 +1085,278 @@ public partial class MainWindow : Window, ICommand
     {
         SoundStereoItem.IsChecked = SettingsService.Current.SoundStereo;
         SoundMuteItem.IsChecked = SettingsService.Current.SoundMuted;
+    }
+
+    // ---- Options ▸ Convert -------------------------------
+
+    private async Task<string?> PickConvertOpenAsync(string title, params string[] patterns)
+    {
+        var topLevel = GetTopLevel(this);
+        if (topLevel == null) return null;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = new[] { new FilePickerFileType(title) { Patterns = patterns } },
+            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastDiskDir)
+        });
+        return files.Count == 0 ? null : files[0].Path.LocalPath;
+    }
+
+    private async Task<string?> PickConvertSaveAsync(string title, string ext, string suggestedName)
+    {
+        var topLevel = GetTopLevel(this);
+        if (topLevel == null) return null;
+        var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            FileTypeChoices = new[] { new FilePickerFileType(ext.ToUpperInvariant()) { Patterns = new[] { "*." + ext } } },
+            SuggestedStartLocation = await StartFolderAsync(SettingsService.Current.LastDiskDir)
+        });
+        return file?.Path.LocalPath;
+    }
+
+    private async void OnConvertRomToCartClick(object? sender, RoutedEventArgs e)
+    {
+        var src = await PickConvertOpenAsync("Convert ROM to CART", "*.rom", "*.bin");
+        if (src == null) return;
+
+        // One matching cart type is auto-selected, otherwise ask (SelectCartType).
+        int size = (int)new FileInfo(src).Length;
+        var ids = Converters.CartTypeIdsForSize(size / 1024);
+        int cartType;
+        if (ids.Length == 1) cartType = ids[0];
+        else
+        {
+            var dlg = new CartridgeTypeDialog(size / 1024, 0);
+            await dlg.ShowDialog(this);
+            if (dlg.Result < 0) { SetStatusText("Convert cancelled"); return; }
+            cartType = dlg.Result;
+        }
+
+        var dst = await PickConvertSaveAsync("Save CART", "car", Path.ChangeExtension(Path.GetFileName(src), ".car"));
+        if (dst == null) { SetStatusText("Convert cancelled"); return; }
+        try
+        {
+            Converters.RomToCart(src, dst, cartType);
+            SetStatusText($"Created {Path.GetFileName(dst)}");
+        }
+        catch (Exception ex) { SetStatusText($"ROM to CART failed: {ex.Message}"); }
+    }
+
+    private async void OnConvertXfdClick(object? sender, RoutedEventArgs e)
+    {
+        var src = await PickConvertOpenAsync("Convert XFD to ATR", "*.xfd");
+        if (src == null) return;
+
+        int rc = EmulatorNetCore.XfdOpen(src);
+        if (rc == Converters.XfdErrXfdFile || rc == Converters.XfdErrCorrupt)
+        {
+            EmulatorNetCore.XfdClose();
+            SetStatusText(rc == Converters.XfdErrCorrupt ? "The XFD image is corrupt" : "Cannot read the XFD file");
+            return;
+        }
+        try
+        {
+            int boot = 0;
+            if (rc == Converters.XfdQueryBoot) // double density: boot flavour unknown (original asked too)
+            {
+                var dlg = new XfdBootTypeDialog();
+                await dlg.ShowDialog(this);
+                if (dlg.Result < 0) { SetStatusText("Convert cancelled"); return; }
+                boot = dlg.Result;
+            }
+            var dst = await PickConvertSaveAsync("Save ATR", "atr", Path.ChangeExtension(Path.GetFileName(src), ".atr"));
+            if (dst == null) { SetStatusText("Convert cancelled"); return; }
+            rc = EmulatorNetCore.XfdConvert(dst, boot);
+            SetStatusText(rc switch
+            {
+                Converters.XfdOk => $"Created {Path.GetFileName(dst)}",
+                Converters.XfdErrAtrFile => "Cannot write the ATR file",
+                _ => "Cannot read the XFD file",
+            });
+        }
+        finally { EmulatorNetCore.XfdClose(); }
+    }
+
+    private async void OnConvertDcmClick(object? sender, RoutedEventArgs e)
+    {
+        var src = await PickConvertOpenAsync("Convert DCM to ATR", "*.dcm");
+        if (src == null) return;
+        var dst = await PickConvertSaveAsync("Save ATR", "atr", Path.ChangeExtension(Path.GetFileName(src), ".atr"));
+        if (dst == null) { SetStatusText("Convert cancelled"); return; }
+        SetStatusText(EmulatorNetCore.DcmToAtr(src, dst)
+            ? $"Created {Path.GetFileName(dst)}"
+            : "DCM to ATR failed — not a valid DCM image?");
+    }
+
+    private async Task ConvertTextAsync(bool atasciiToAscii)
+    {
+        var src = await PickConvertOpenAsync(
+            atasciiToAscii ? "ATASCII file to convert" : "ASCII file to convert", "*.txt", "*");
+        if (src == null) return;
+        var dlg = new ConvertCharsetDialog(atasciiToAscii);
+        await dlg.ShowDialog(this);
+        if (dlg.Result < 0) { SetStatusText("Convert cancelled"); return; }
+        var dst = await PickConvertSaveAsync("Save converted text", "txt", Path.GetFileName(src));
+        if (dst == null) { SetStatusText("Convert cancelled"); return; }
+        try
+        {
+            await File.WriteAllBytesAsync(dst, Converters.ConvertText(await File.ReadAllBytesAsync(src), atasciiToAscii, dlg.Result));
+            SetStatusText($"Created {Path.GetFileName(dst)}");
+        }
+        catch (Exception ex) { SetStatusText($"Text conversion failed: {ex.Message}"); }
+    }
+
+    private void OnConvertAtasciiClick(object? sender, RoutedEventArgs e) => _ = ConvertTextAsync(true);
+    private void OnConvertAsciiClick(object? sender, RoutedEventArgs e) => _ = ConvertTextAsync(false);
+
+    // ---- Help ▸ View Emulator Log (Phase 7 item 35) -------------------------
+
+    private void OnViewLogClick(object? sender, RoutedEventArgs e) => new LogWindow().Show();
+
+    // ---- Cheats (Phase 7 item 36) --------------------------------------------
+
+    private DispatcherTimer? _cheatTimer;
+
+    private void OnCheatsClick(object? sender, RoutedEventArgs e)
+    {
+        var dlg = new CheatDialog();
+        dlg.Closed += (_, _) => EnsureCheatTimer();
+        dlg.Show(this);
+    }
+
+    // ---- 6502 monitor + crash policy (item 37) ------------------------------
+
+    private void OnMonitorClick(object? sender, RoutedEventArgs e)
+    {
+        if (!EmulatorNetCore.IsStarted) { StatusText.Text = "Start the emulator first"; return; }
+        OpenMonitorWindow();
+    }
+
+    private void OpenMonitorWindow() => new MonitorWindow().Show(this);
+
+    private void OnFileAssocClick(object? sender, RoutedEventArgs e) =>
+        new AssocDialog().ShowDialog(this);
+
+    private bool _cliBootCart;
+
+    /// <summary>Mounts a disk or cartridge given on the command line; the caller
+    /// starts the machine afterwards (cartridges also need Boot(1), see _cliBootCart).</summary>
+    private bool OpenMediaPath(string path)
+    {
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext is ".atr" or ".atx" or ".dcm" or ".pro" or ".wb" or ".fdi" or ".imf")
+        {
+            if (EmulatorNetCore.OpenFile(path, reboot: false, diskno: 1, readOnly: false) != 0) return false;
+            _cliBootCart = false;
+            StatusText.Text = $"Loading disk {Path.GetFileName(path)}";
+            return true;
+        }
+        if (ext is ".car" or ".rom" or ".bin" or ".a52")
+        {
+            if (EmulatorNetCore.CartInsert(path) < 0) return false;
+            SettingsService.Current.CartFile = path;
+            SettingsService.Current.CartType = EmulatorNetCore.CartType;
+            _cliBootCart = true;
+            StatusText.Text = $"Loading cartridge {Path.GetFileName(path)}";
+            return true;
+        }
+        return false;
+    }
+
+    private void OnCrashActionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } && int.TryParse(tag, out int v))
+        {
+            SettingsService.Current.CrashAction = v;
+            SettingsService.Save();
+        }
+    }
+
+    private void SyncCrashChecks()
+    {
+        int v = SettingsService.Current.CrashAction;
+        CrashAskItem.IsChecked = v == 0;
+        CrashMonitorItem.IsChecked = v == 1;
+        CrashStopItem.IsChecked = v == 2;
+    }
+
+    /// <summary>Loop-thread callback: the 6502 took an exception (or Step threw).
+    /// Policy lives in Options ▸ When Atari Crashes (Ask / Monitor / Stop).</summary>
+    private void OnAtariCrash() => Dispatcher.UIThread.Post(async () =>
+    {
+        if (!EmulatorNetCore.IsStarted || EmulatorNetCore.MonitorActive) return;
+        switch (SettingsService.Current.CrashAction)
+        {
+            case 1:
+                StatusText.Text = "Atari crashed - opening monitor";
+                OpenMonitorWindow();
+                return;
+            case 2:
+                StopAfterCrash();
+                return;
+        }
+        int answer = await AskCrashDialogAsync(); // 0 monitor, 1 stop, 2 ignore
+        if (answer == 0) OpenMonitorWindow();
+        else if (answer == 1) StopAfterCrash();
+    });
+
+    private void StopAfterCrash()
+    {
+        FrameLoop.Stop();
+        StartButton.IsEnabled = EmulatorNetCore.IsInitialized;
+        StopButton.IsEnabled = false;
+        StatusText.Text = "Atari crashed - emulator stopped";
+    }
+
+    /// <summary>Minimal three-choice modal (Avalonia ships no MessageBox).</summary>
+    private Task<int> AskCrashDialogAsync()
+    {
+        var tcs = new TaskCompletionSource<int>();
+        var row = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
+        var t = new Window
+        {
+            Title = "Atari crashed",
+            SizeToContent = SizeToContent.Height,
+            Width = 380,
+            CanResize = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        foreach (var (label, value) in new[] { ("Open _Monitor", 0), ("_Stop Emulator", 1), ("Ignore", 2) })
+        {
+            int v = value;
+            var b = new Button { Content = label, MinWidth = 100 };
+            b.Click += (_, _) => { tcs.TrySetResult(v); t.Close(); };
+            row.Children.Add(b);
+        }
+        t.Content = new StackPanel
+        {
+            Margin = new Avalonia.Thickness(16),
+            Spacing = 14,
+            Children =
+            {
+                new TextBlock { Text = "The 6502 took an exception - the Atari has crashed.\nWhat should happen?", TextWrapping = Avalonia.Media.TextWrapping.Wrap },
+                row,
+            },
+        };
+        t.ShowDialog(this);
+        return tcs.Task;
+    }
+
+    /// <summary>Cheap continuous pokes, like the original's every-frame patch loop;
+    /// started on first dialog close, harmless when no cheat is enabled.</summary>
+    private void EnsureCheatTimer()
+    {
+        if (_cheatTimer != null) return;
+        _cheatTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _cheatTimer.Tick += (_, _) => {
+            if (!EmulatorNetCore.IsStarted) return;
+            foreach (var c in SettingsService.Current.Cheats)
+                if (c.Enabled) EmulatorNetCore.Poke(c.Addr, c.Value);
+        };
+        _cheatTimer.Start();
     }
 
     // ---- performance test ----------------------------------------------
@@ -1207,8 +1582,14 @@ public partial class MainWindow : Window, ICommand
         }
     }
 
-    private void OnClosing(object? sender, EventArgs e)
+    private void OnClosing(object? sender, Avalonia.Controls.WindowClosingEventArgs e)
     {
+        if (SettingsService.Current.ConfirmOnExit && !_exitConfirmed)
+        {
+            e.Cancel = true;
+            _ = AskConfirmAndExitAsync();
+            return;
+        }
         StopFrameLoop();
         // Persist core-owned settings + the window geometry.
         EmulatorNetCore.SyncToSettings();

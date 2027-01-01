@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.ConvertCharsetDialog"
+        Title="Text conversion"
+        Width="420" Height="240"
+        MinWidth="400" MinHeight="240"
+        WindowStartupLocation="CenterOwner" CanResize="False">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8"
+                Margin="0,10,0,0" HorizontalAlignment="Right">
+      <Button Content="Convert" Click="OnOkClick" MinWidth="86" IsDefault="True" />
+      <Button Content="Cancel" Click="OnCancelClick" MinWidth="76" IsCancel="True" />
+    </StackPanel>
+    <StackPanel Spacing="6">
+      <TextBlock x:Name="HintText" Margin="0,0,0,4" TextWrapping="Wrap" />
+      <TextBlock Margin="0,0,0,4" TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                 Text="Newline codes are always converted. Pick a national-character set to also map accented letters (CP1250):" />
+      <RadioButton x:Name="NoneButton" GroupName="cs" IsChecked="True" Content="None (EOL conversion only)" />
+      <RadioButton x:Name="PantherButton" GroupName="cs" Content="Panther (Polish)" />
+      <RadioButton x:Name="CapekButton" GroupName="cs" Content="Capek (Czech)" />
+    </StackPanel>
+  </DockPanel>
+</Window>

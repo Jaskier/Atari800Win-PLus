@@ -278,6 +278,15 @@ A800_API int  a800_get_sound_quality(void);
 A800_API void a800_set_sound_digitized(bool on);
 A800_API bool a800_get_sound_digitized(void);
 
+/* ---- file converters ---------------------------------- */
+/* DCM->ATR via the core's CompFile_DCMtoATR; returns success (1/0). */
+A800_API int  a800_convert_dcm2atr(const char *src, const char *dst);
+/* XFD->ATR state machine mirroring xfd2atr.h (XFD2ATR_OK/QUERY_BOOT/ERR_*,
+   boot_type: 0 logical, 1 physical, 2 sio2pc). Call close after any outcome. */
+A800_API int  a800_convert_xfd_open(const char *src);
+A800_API int  a800_convert_xfd_convert(const char *dst, int boot_type);
+A800_API void a800_convert_xfd_close(void);
+
 /* ---- misc ------------------------------------------------------------ */
 /* Number of frames rendered since a800_start (for status / FPS). */
 A800_API unsigned long long a800_frames(void);
@@ -292,3 +301,18 @@ A800_API bool a800_is_started(void);
 #endif
 
 #endif /* A800_NET_H */
+
+/* Copy the emulator's buffered log (log.c) into out (NUL-terminated, at most
+   maxlen-1 chars). Returns the copied length. Non-destructive. */
+A800_API int a800_log_copy(char *out, int maxlen);
+
+
+/* Faza-7 P37: 6502 monitor bridge. a800_monitor_run() blocks (run it on a
+   host thread) until the monitor's "q" command exits MONITOR_Run. */
+A800_API int  a800_monitor_run(void);
+A800_API int  a800_monitor_send(const char *line);          /* one command line */
+A800_API int  a800_monitor_read(char *buf, int maxlen);     /* blocking; 0=EOF  */
+A800_API void a800_monitor_close_bridge(void);              /* after run returns */
+
+A800_API void a800_monitor_close_reader(void);   /* reader thread, after EOF */
+A800_API int  a800_debug_cim_test_clear(void);   /* CPU exception, test+clear */

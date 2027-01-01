@@ -32,6 +32,7 @@ file(COPY
   "${REPO_DIR}/Include/atari800.h" "${REPO_DIR}/Include/cfg.h"
   "${REPO_DIR}/Include/macros.h" "${REPO_DIR}/Include/rdevice.h"
   "${REPO_DIR}/Include/registry.h" "${REPO_DIR}/Include/timing.h"
+  "${REPO_DIR}/Include/xfd2atr.h"
   DESTINATION "${LEGACY_SHADOW}")
 
 # --- The 32 portable core translation units (verified to compile clean) -----
@@ -72,7 +73,8 @@ endif()
 # core objects in via a800core (PUBLIC includes/defs propagate) makes the
 # Windows linker the oracle: a800net.dll only builds if every symbol resolves.
 file(GLOB SHIM_SRC "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
-add_library(a800net SHARED ${SHIM_SRC})
+add_library(a800net SHARED ${SHIM_SRC} "${REPO_DIR}/Sources/Core/xfd2atr.c")
+target_include_directories(a800net PRIVATE "${LEGACY_SHADOW}" "${CORE_DIR}")
 # Expose the public API header dir (a800_net.h) to anything linking a800net.
 target_include_directories(a800net PUBLIC "${SHIM_INC}")
 # miniaudio.h lives in third_party/ (the implementation unit src/miniaudio.c

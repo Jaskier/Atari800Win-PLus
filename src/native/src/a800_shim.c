@@ -21,10 +21,19 @@ File    : a800_shim.c
 
 #include "a800_types.h"   /* config.h + portable base types (windows.h on _WIN32) */
 #include "a800_net.h"     /* the C API this file implements */
+#ifdef _WIN32
+#include <io.h>           /* _pipe/_read/_write/_close/_dup/_fdopen (monitor bridge) */
+#include <fcntl.h>        /* _O_TEXT */
+#else
+#include <unistd.h>
+#endif
+#include "monitor.h"      /* MONITOR_Run */
+#include "cpu.h"          /* CPU_cim_encountered */
 
 /* Core umbrella: platform.h + every Atari800/src header (Atari800_*, CARTRIDGE_*,
    Colours_*, Screen_atari, the per-frame functions, memory/CPU/GTIA/... state). */
 #include "atari800.h"
+#include "log.h"
 
 /* Platform control-struct definitions + extern decls for the g_* globals the
    core reaches into. Patched to be portable (no D3D / no live Windows deps). */
@@ -130,17 +139,109 @@ void Timer_Start(BOOL bCheckRollover)
 }
 
 /* =========================================================================
-   Monitor console + registry stubs (referenced by the core, unused headless).
+   Monitor console (P37) + registry stubs.
    ========================================================================= */
-BOOL Misc_AllocMonitorConsole(FILE **monitor_in, FILE **monitor_out)
+
+/* monitor.c's MONITOR_Run() allocates its own stdio pair via these two hooks.
+   We bridge them to the Avalonia host with two anonymous pipes: C# writes
+   command lines into _in_w and reads transcript from _out_r. dup() before
+   _fdopen so PLUS_EXIT_MONITOR's fclose() closes only the monitor's copy. */
+static int g_mon_in_r = -1, g_mon_in_w = -1;   /* C# -> monitor stdin  */
+static int g_mon_out_r = -1, g_mon_out_w = -1; /* monitor stdout -> C# */
+
+#ifdef _WIN32
+/* MSVC _pipe takes (handles, size, textmode), MinGW (handles, size, oflag). */
+static int mon_pipe(int *rh, int *wh)
 {
-    (void)monitor_in; (void)monitor_out;
-    return FALSE; /* no monitor console in the .NET build */
+    int h[2];
+    if (_pipe(h, 4096, _O_TEXT) != 0) return -1;
+    *rh = h[0]; *wh = h[1]; return 0;
+}
+#define MON_FDOPEN _fdopen
+#define MON_DUP    _dup
+#define MON_READ   _read
+#define MON_WRITE  _write
+#define MON_CLOSE  _close
+#else
+static int mon_pipe(int *rh, int *wh)
+{
+    int p[2];
+    if (pipe(p) != 0) return -1;
+    *rh = p[0]; *wh = p[1]; return 0;
+}
+#define MON_FDOPEN fdopen
+#define MON_DUP    dup
+#define MON_READ   read
+#define MON_WRITE  write
+#define MON_CLOSE  close
+#endif
+
+BOOL Misc_AllocMonitorConsole(FILE **monitor_out, FILE **monitor_in)
+{
+    if (mon_pipe(&g_mon_in_r, &g_mon_in_w) != 0) return FALSE;
+    if (mon_pipe(&g_mon_out_r, &g_mon_out_w) != 0)
+    {
+        MON_CLOSE(g_mon_in_r); MON_CLOSE(g_mon_in_w);
+        g_mon_in_r = g_mon_in_w = -1;
+        return FALSE;
+    }
+    *monitor_out = MON_FDOPEN(MON_DUP(g_mon_out_w), "wt");
+    *monitor_in  = MON_FDOPEN(MON_DUP(g_mon_in_r), "rt");
+    if (!*monitor_out || !*monitor_in) return FALSE;
+    setvbuf(*monitor_out, NULL, _IOLBF, 1024); /* prompt must reach the GUI at once */
+    return TRUE;
 }
 
-void Misc_FreeMonitorConsole(FILE *monitor_in, FILE *monitor_out)
+void Misc_FreeMonitorConsole(FILE *monitor_out, FILE *monitor_in)
 {
-    (void)monitor_in; (void)monitor_out;
+    if (monitor_out) fclose(monitor_out);
+    if (monitor_in) fclose(monitor_in);
+}
+
+A800_API int a800_monitor_run(void)
+{
+    return MONITOR_Run();
+}
+
+A800_API int a800_monitor_send(const char *line)
+{
+    if (g_mon_in_w < 0) return -1;
+    int w = (int)strlen(line);
+    if (w > 0 && MON_WRITE(g_mon_in_w, line, w) != w) return -1;
+    return MON_WRITE(g_mon_in_w, "\n", 1) == 1 ? w + 1 : -1;
+}
+
+/* Blocking read of monitor transcript. Returns >0 bytes, 0 = EOF (monitor
+   closed), -2 = bridge not up yet (retry). Never closes the read end here:
+   a800_monitor_close_reader() does that from the reader thread after EOF. */
+A800_API int a800_monitor_read(char *buf, int maxlen)
+{
+    if (g_mon_out_r < 0) return -2;
+    return MON_READ(g_mon_out_r, buf, maxlen);
+}
+
+/* Called by the run thread when MONITOR_Run has returned: drops the write and
+   input ends so the reader drains the pipe and sees EOF. Leaves g_mon_out_r
+   for the reader itself (closing it under a blocked read would be UB). */
+A800_API void a800_monitor_close_bridge(void)
+{
+    if (g_mon_out_w >= 0) { MON_CLOSE(g_mon_out_w); g_mon_out_w = -1; }
+    if (g_mon_in_w  >= 0) { MON_CLOSE(g_mon_in_w);  g_mon_in_w  = -1; }
+    if (g_mon_in_r  >= 0) { MON_CLOSE(g_mon_in_r);  g_mon_in_r  = -1; }
+}
+
+A800_API void a800_monitor_close_reader(void)
+{
+    if (g_mon_out_r >= 0) { MON_CLOSE(g_mon_out_r); g_mon_out_r = -1; }
+}
+
+/* CPU exception flag (the original's "Atari crashed" trigger). Test and clear
+   so the frame loop fires once per incident. */
+A800_API int a800_debug_cim_test_clear(void)
+{
+    int v = CPU_cim_encountered;
+    CPU_cim_encountered = FALSE;
+    return v;
 }
 
 BOOL Misc_ExecutePrintCmd(LPSTR command)
@@ -787,6 +888,12 @@ A800_API int a800_debug_peek(int addr)
     return (addr >= 0 && addr < 0x8000) ? MEMORY_mem[addr] : -1;
 }
 
+A800_API void a800_debug_poke(int addr, int byte)
+{
+    if (addr >= 0 && addr < 0x10000)
+        MEMORY_PutByte((UWORD)addr, (UBYTE)(byte & 0xff));
+}
+
 /* Debug helpers: full bus read + CPU PC, for headless boot diagnostics. */
 A800_API int a800_debug_peek_raw(int addr)
 {
@@ -1263,3 +1370,15 @@ int a800_get_sound_quality(void) { return g_sound_quality; }
 
 void a800_set_sound_digitized(bool on) { g_Sound.nDigitized = on ? 1 : 0; }
 bool a800_get_sound_digitized(void)    { return g_Sound.nDigitized != 0; }
+
+/* ---- emulator log (Phase 7 item 35) ------------------------------------- */
+/* Copy the core's buffered log (log.c Log_buffer, BUFFERED_LOG in config.h)
+   into the caller's buffer. Read-only: the viewer window polls it. */
+int a800_log_copy(char *out, int maxlen)
+{
+    int n = (int)strlen(Log_buffer);
+    if (n > maxlen - 1) n = maxlen - 1;
+    memcpy(out, Log_buffer, n);
+    out[n] = 0;
+    return n;
+}

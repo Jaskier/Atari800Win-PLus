@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Text;
+using System.Threading;
 using Atari800.NET.Emulator.Native;
 
 namespace Atari800.NET.Emulator;
@@ -176,6 +178,20 @@ public static class EmulatorNetCore
     public static void SetSoundStereo(bool on) => A800Native.a800_set_sound_stereo(on);
     public static void SetSoundMuted(bool on)  => A800Native.a800_set_sound_muted(on);
 
+    // ---- converters (Options ▸ Convert) ----------------------------------
+    public static bool DcmToAtr(string src, string dst) => A800Native.a800_convert_dcm2atr(src, dst) != 0;
+    public static int XfdOpen(string src) => A800Native.a800_convert_xfd_open(src);
+    public static int XfdConvert(string dst, int bootType) => A800Native.a800_convert_xfd_convert(dst, bootType);
+    public static void XfdClose() => A800Native.a800_convert_xfd_close();
+
+    /// <summary>Current contents of the emulator's log buffer (log.c).</summary>
+    public static string GetLog()
+    {
+        var sb = new StringBuilder(8192);
+        A800Native.a800_log_copy(sb, sb.Capacity);
+        return sb.ToString();
+    }
+
     // ---- status indicators -------------------------------------------------------
 
     /// <summary>Bitmask of drives currently active (bit d = drive d).</summary>
@@ -216,6 +232,51 @@ public static class EmulatorNetCore
     /// <summary>Core PNG writer to an explicit path (Print Screen uses this).</summary>
     public static bool TrySaveScreenshotTo(string path)
         => IsInitialized && A800Native.a800_debug_save_screenshot(path) != 0;
+
+    /// <summary>Cheat pokes: bus write (RAM) and full-bus read for display.</summary>
+    public static void Poke(int addr, int value)
+    {
+        if (IsStarted) A800Native.a800_debug_poke(addr, value);
+    }
+
+    public static int PeekBus(int addr)
+        => IsStarted ? A800Native.a800_debug_peek_raw(addr) : -1;
+
+    // ---- 6502 monitor (F8) --------------------------------------------------
+
+    /// <summary>True while MONITOR_Run owns the frozen machine state.</summary>
+    public static volatile bool MonitorActive;
+
+    /// <summary>Pause the frame loop and start MONITOR_Run on a worker thread.
+    /// The monitor exits on its "quit" command; the frame loop then resumes.</summary>
+    public static bool OpenMonitorSession()
+    {
+        if (!IsStarted || MonitorActive) return false;
+        MonitorActive = true;
+        bool wasPaused = FrameLoop.Paused;
+        FrameLoop.Paused = true;
+        new Thread(() =>
+        {
+            try { A800Native.a800_monitor_run(); }
+            finally
+            {
+                A800Native.a800_monitor_close_bridge();
+                if (!wasPaused) FrameLoop.Paused = false;
+                MonitorActive = false;
+            }
+        }) { IsBackground = true }.Start();
+        return true;
+    }
+
+    public static void MonitorSend(string line) => A800Native.a800_monitor_send(line);
+
+    /// <summary>Blocking transcript read: &gt;0 bytes, 0 = EOF, -2 = not up yet.</summary>
+    public static int MonitorRead(byte[] buffer) => A800Native.a800_monitor_read(buffer, buffer.Length);
+
+    public static void MonitorCloseReader() => A800Native.a800_monitor_close_reader();
+
+    /// <summary>CPU exception happened since the last call ("Atari crashed").</summary>
+    public static bool CimEncountered() => IsStarted && A800Native.a800_debug_cim_test_clear() != 0;
 
     // ---- settings ↔ core bridge -----------------------------------------------------
 

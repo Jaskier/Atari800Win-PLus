@@ -27,9 +27,12 @@ public static class FrameLoop
     /// <summary>Start stepping. All callbacks are invoked on the loop thread —
     /// marshal to the UI thread inside them. present gets the raw BGRA frame;
     /// onFps fires about once per second; onDriveActivity every 8th frame;
-    /// afterStep runs after each core step (mouse-capture polling).</summary>
+    /// afterStep runs after each core step (mouse-capture polling);
+    /// onCrash fires when the CPU takes an exception (test-and-clear, once
+    /// per incident) or Step throws.</summary>
     public static void Start(Action<byte[]> present, Action<int> onFps,
-        Action<int, ulong, ulong> onDriveActivity, Action? afterStep = null)
+        Action<int, ulong, ulong> onDriveActivity, Action? afterStep = null,
+        Action? onCrash = null)
     {
         Paused = false;
         _cts = new CancellationTokenSource();
@@ -51,7 +54,16 @@ public static class FrameLoop
                         catch (OperationCanceledException) { break; }
                         continue;
                     }
-                    EmulatorNetCore.Step();
+                    try
+                    {
+                        EmulatorNetCore.Step();
+                        if (EmulatorNetCore.CimEncountered()) onCrash?.Invoke();
+                    }
+                    catch
+                    {
+                        onCrash?.Invoke();
+                        break;
+                    }
                     // Physical gamepads -> Atari ports: stick N ->
                     // port N; the core applies block-opposite/autofire/multijoy.
                     if (OperatingSystem.IsWindows())

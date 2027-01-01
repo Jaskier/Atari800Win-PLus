@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
@@ -12,6 +13,9 @@ namespace Atari800.NET.Emulator;
 /// </summary>
 public class AppSettings
 {
+    /// <summary>Active cheat pokes (Options > Cheats...), reapplied while running.</summary>
+    public List<CheatItem> Cheats { get; set; } = new();
+
     // ---- window ----
     public double WindowWidth { get; set; } = 720;
     public double WindowHeight { get; set; } = 560;
@@ -75,6 +79,12 @@ public class AppSettings
     public bool ShowStatusIndicators { get; set; } = true;
     public bool FullSpeed { get; set; }
     public bool PauseOnDeactivated { get; set; } = true;
+    public bool StopWhenInactive { get; set; }
+    public bool ConfirmOnExit { get; set; } = true;
+
+    /// <summary>When the 6502 takes an exception ("Atari crashed", item 37):
+    /// 0 = Ask, 1 = open the monitor, 2 = stop the emulator.</summary>
+    public int CrashAction { get; set; }
     public int ProcessPriority { get; set; } = 2; // 0 Idle … 5 RealTime
 
     // ---- sound / joystick (mirrored from the core — it owns the live values) ----
@@ -170,10 +180,27 @@ public static class SettingsService
         }
     }
 
+    /// <summary>Wipes the saved file and resets to defaults; a restart makes the
+    /// running core pick the defaults up ("Clear all settings" menu item).</summary>
+    public static void DeleteAll()
+    {
+        try { File.Delete(FilePath); } catch { }
+        Current = new AppSettings();
+    }
+
     /// <summary>Restore factory defaults.</summary>
     public static void Clear()
     {
         Current = new AppSettings();
         Save();
     }
+}
+
+/// <summary>One cheat: poke <see cref="Value"/> into RAM <see cref="Addr"/>
+/// every tick while enabled (original CheatDlg: address/value/enable).</summary>
+public class CheatItem
+{
+    public int Addr { get; set; }
+    public int Value { get; set; }
+    public bool Enabled { get; set; } = true;
 }

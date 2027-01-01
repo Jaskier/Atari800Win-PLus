@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Atari800.NET.Emulator.Native;
 
@@ -349,6 +350,23 @@ internal static partial class A800Native
     [DllImport(Lib)]
     internal static extern int a800_get_sound_quality();
 
+    // Convert menu - codes mirror Include/xfd2atr.h.
+    [DllImport(Lib, CharSet = CharSet.Ansi)]
+    internal static extern int a800_convert_dcm2atr(string src, string dst);
+
+    [DllImport(Lib, CharSet = CharSet.Ansi)]
+    internal static extern int a800_convert_xfd_open(string src);
+
+    [DllImport(Lib, CharSet = CharSet.Ansi)]
+    internal static extern int a800_convert_xfd_convert(string dst, int bootType);
+
+    [DllImport(Lib)]
+    internal static extern void a800_convert_xfd_close();
+
+    /// <summary>Copy the core's buffered log (log.c) into a caller buffer.</summary>
+    [DllImport(Lib, CharSet = CharSet.Ansi)]
+    internal static extern int a800_log_copy(StringBuilder buffer, int maxlen);
+
     /// <summary>Digitized effects (g_Sound.nDigitized — read by the core).</summary>
     [DllImport(Lib)]
     internal static extern void a800_set_sound_digitized([MarshalAs(UnmanagedType.I1)] bool on);
@@ -361,6 +379,35 @@ internal static partial class A800Native
     /// <paramref name="path"/>. Non-zero on success.</summary>
     [DllImport(Lib)]
     internal static extern int a800_debug_save_screenshot([MarshalAs(UnmanagedType.LPStr)] string path);
+
+    /// <summary>Full-bus read (hardware registers included), for the cheat dialog.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_debug_peek_raw(int addr);
+
+    /// <summary>Bus write honouring MEMORY attribs; RAM only, like the original cheats.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_debug_poke(int addr, int value);
+
+    /// <summary>6502 monitor bridge. run blocks until "q"; read
+    /// returns bytes / 0 = EOF / -2 = bridge not up yet.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_monitor_run();
+
+    [DllImport(Lib, CharSet = CharSet.Ansi)]
+    internal static extern int a800_monitor_send(string line);
+
+    [DllImport(Lib)]
+    internal static extern int a800_monitor_read(byte[] buffer, int maxlen);
+
+    [DllImport(Lib)]
+    internal static extern void a800_monitor_close_bridge();
+
+    [DllImport(Lib)]
+    internal static extern void a800_monitor_close_reader();
+
+    /// <summary>CPU exception flag ("Atari crashed"), test and clear.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_debug_cim_test_clear();
 
     // ---- Disk drives, drive 0-7 ----
     /// <summary>0 off, 1 no disk, 2 read-only, 3 read-write.</summary>

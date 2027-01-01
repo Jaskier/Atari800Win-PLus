@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.FirstRunWizard"
+        Title="Welcome to Atari800.NET"
+        Width="480" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock x:Name="StepTitle" FontSize="16" FontWeight="Bold" />
+
+    <!-- Step 1: ROM folder -->
+    <StackPanel x:Name="PanelRom" Spacing="8">
+      <TextBlock TextWrapping="Wrap" Text="Atari800.NET needs the original Atari ROM files - they cannot be distributed with the program. Point it at the folder that contains them (atarixl.rom, ataribas.rom, ...)." />
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="Browse..." Click="OnBrowseRomDir" />
+        <TextBox x:Name="RomDirBox" PlaceholderText="C:\atari\rom" />
+      </DockPanel>
+      <TextBlock x:Name="RomScanText" Foreground="Gray" TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- Step 2: file associations -->
+    <StackPanel x:Name="PanelAssoc" Spacing="8" IsVisible="False">
+      <TextBlock TextWrapping="Wrap" Text="Tick the types you want to open by double-clicking in Explorer (registered for the current user):" />
+      <StackPanel x:Name="AssocList" Spacing="2" />
+    </StackPanel>
+
+    <!-- Step 3: done -->
+    <TextBlock x:Name="PanelDone" IsVisible="False" TextWrapping="Wrap"
+               Text="You are set. Change any of this later under Options; ROM files can be picked per-file under Atari / ROM images..." />
+
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="BackButton" Content="Back" Click="OnBackClick" IsVisible="False" />
+      <Button x:Name="SkipButton" Content="Skip" Click="OnSkipClick" />
+      <Button x:Name="NextButton" Content="Next" Click="OnNextClick" IsDefault="True" />
+    </StackPanel>
+  </StackPanel>
+</Window>
