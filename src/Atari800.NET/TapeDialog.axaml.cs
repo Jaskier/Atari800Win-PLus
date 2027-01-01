@@ -72,7 +72,7 @@ public partial class TapeDialog : Window
 
     private async void OnNewImageClick(object? sender, RoutedEventArgs e)
     {
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = GetTopLevel(this);
         if (topLevel == null) return;
         var start = Owner as MainWindow;
         var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions

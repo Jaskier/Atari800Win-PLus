@@ -4,12 +4,11 @@ using Atari800.NET.Emulator.Native;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 
 namespace Atari800.NET;
 
 /// <summary>
-/// Display dialog — screen stretch/scaling and colour adjustments. Mirrors the original Win+ "Graphics options" dialog,
+/// Display dialog — screen stretch and colour adjustments. Mirrors the original Win+ "Graphics options" dialog,
 /// limited to what this port's framebuffer path actually supports. Every
 /// control pushes straight through to the core (or the main window's screen
 /// Image), so changes apply live while the emulator runs.
@@ -33,7 +32,6 @@ public partial class DisplayDialog : Window
         };
 
         StretchCombo.SelectionChanged += (_, _) => ApplyStretch();
-        InterpCombo.SelectionChanged  += (_, _) => ApplyScaling();
         PresetCombo.SelectionChanged  += (_, _) => ApplyPreset();
 
         SatSlider.ValueChanged += (_, _) => ApplyColours();
@@ -67,14 +65,6 @@ public partial class DisplayDialog : Window
             2 => Stretch.UniformToFill,
             _ => Stretch.Uniform,
         });
-    }
-
-    private void ApplyScaling()
-    {
-        if (_loading) return;
-        _owner.SetScreenScaling(InterpCombo.SelectedIndex == 0
-            ? BitmapInterpolationMode.None
-            : BitmapInterpolationMode.HighQuality);
     }
 
     private void ApplyPreset()

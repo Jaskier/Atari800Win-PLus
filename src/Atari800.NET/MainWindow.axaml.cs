@@ -35,7 +35,7 @@ public partial class MainWindow : Window, ICommand
         Width = st.WindowWidth;
         Height = st.WindowHeight;
         if (st.WindowX != int.MinValue) Position = new PixelPoint(st.WindowX, st.WindowY);
-        if (st.WindowMaximized) WindowState = Avalonia.Controls.WindowState.Maximized;
+        if (st.WindowMaximized) WindowState = WindowState.Maximized;
 
         InitializeComponent();
         BuildShaderFileMenu();
@@ -413,10 +413,6 @@ public partial class MainWindow : Window, ICommand
         { Stretch.Fill => 1, Stretch.UniformToFill => 2, _ => 0 };
     }
 
-    /// <summary>Applies a bitmap scaling mode chosen in the Display dialog.</summary>
-    public void SetScreenScaling(BitmapInterpolationMode mode)
-        => ApplyScalingMode(mode == BitmapInterpolationMode.HighQuality ? 1 : 0);
-
     // ---- disk drives ------------------------------------------------
 
     private DiskDrivesDialog? _diskDrives;
@@ -485,7 +481,7 @@ public partial class MainWindow : Window, ICommand
         { "*.rom", "*.bin", "*.osa", "*.osb", "*.xel", "*.xex", "*.atr", "*.xfd", "*.car", "*.a52", "*.atx", "*.pro" };
 
     private async Task MountFileAsync(string title, string[] patterns, bool reboot, int diskno)    {
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = GetTopLevel(this);
         if (topLevel == null) return;
         var options = new FilePickerOpenOptions
         {
@@ -515,7 +511,7 @@ public partial class MainWindow : Window, ICommand
 
     private async void OnOpenCartClick(object? sender, RoutedEventArgs e)
     {
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = GetTopLevel(this);
         if (topLevel == null) return;
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -585,7 +581,7 @@ public partial class MainWindow : Window, ICommand
 
     internal async Task AttachTapeAsync()
     {
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = GetTopLevel(this);
         if (topLevel == null) return;
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -616,7 +612,7 @@ public partial class MainWindow : Window, ICommand
     }
 
     private void OnAskBootClick(object? sender, RoutedEventArgs e)
-        => SettingsService.Current.AskBootType = AskBootItem.IsChecked == true;
+        => SettingsService.Current.AskBootType = AskBootItem.IsChecked;
 
     /// <summary>0 none / 1 warm / 2 cold; -1 = user cancelled. With "Ask boot
     /// type" off (Emulation menu) the default for the caller is used silently.</summary>
@@ -647,7 +643,7 @@ public partial class MainWindow : Window, ICommand
             StatusText.Text = "Initialise the machine first";
             return;
         }
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = GetTopLevel(this);
         if (topLevel == null) return;
         var options = new FilePickerOpenOptions
         {
@@ -692,7 +688,7 @@ public partial class MainWindow : Window, ICommand
 
     private async Task SaveStateFlow(bool verbose)
     {
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = GetTopLevel(this);
         if (topLevel == null) return;
         var options = new FilePickerSaveOptions
         {
@@ -710,7 +706,7 @@ public partial class MainWindow : Window, ICommand
 
     private async Task LoadStateFlow()
     {
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = GetTopLevel(this);
         if (topLevel == null) return;
         var options = new FilePickerOpenOptions
         {
@@ -763,10 +759,10 @@ public partial class MainWindow : Window, ICommand
             e.Handled = true; // do not let Menu treat arrows as focus navigation
     }
 
-    private void OnTextInputTunnel(object? sender, Avalonia.Input.TextInputEventArgs e)
+    private void OnTextInputTunnel(object? sender, TextInputEventArgs e)
     {
         if (e.Text == null) return;
-        bool menuHasFocus = this.FocusManager.GetFocusedElement() is MenuItem;
+        bool menuHasFocus = FocusManager.GetFocusedElement() is MenuItem;
         if (KeyboardInput.HandleTextInput(e.Text, menuHasFocus)) e.Handled = true;
     }
 
@@ -794,7 +790,7 @@ public partial class MainWindow : Window, ICommand
         string msg = MouseCapture.Set(on, ScreenCenter());
         if (msg.Length == 0) return; // nothing changed
         ScreenImage.Cursor = MouseCapture.Captured
-            ? new Avalonia.Input.Cursor(StandardCursorType.None) : Cursor.Default;
+            ? new Cursor(StandardCursorType.None) : Cursor.Default;
         StatusText.Text = msg;
     }
 
@@ -853,7 +849,7 @@ public partial class MainWindow : Window, ICommand
     internal async Task<IStorageFolder?> StartFolderAsync(string? dir)
     {
         if (string.IsNullOrEmpty(dir)) return null;
-        var sp = TopLevel.GetTopLevel(this)?.StorageProvider;
+        var sp = GetTopLevel(this)?.StorageProvider;
         if (sp == null) return null;
         try { return await sp.TryGetFolderFromPathAsync(new Uri(dir)); }
         catch { return null; }
@@ -914,7 +910,7 @@ public partial class MainWindow : Window, ICommand
 
     private void ApplyIndicators()
     {
-        bool on = IndicatorsItem.IsChecked == true;
+        bool on = IndicatorsItem.IsChecked;
         SettingsService.Current.ShowStatusIndicators = on;
         StatusIndicators.IsVisible = on;
     }
@@ -1036,7 +1032,7 @@ public partial class MainWindow : Window, ICommand
                 IndicatorsItem.IsChecked = !IndicatorsItem.IsChecked;
                 ApplyIndicators();
                 SettingsService.Save();
-                StatusText.Text = $"Status indicators {(IndicatorsItem.IsChecked == true ? "on" : "off")}";
+                StatusText.Text = $"Status indicators {(IndicatorsItem.IsChecked ? "on" : "off")}";
                 return;
             default:
                 string phase = HK.PlannedFor(command);
@@ -1053,7 +1049,7 @@ public partial class MainWindow : Window, ICommand
         // Persist core-owned settings + the window geometry.
         EmulatorNetCore.SyncToSettings();
         var s = SettingsService.Current;
-        if (WindowState == Avalonia.Controls.WindowState.Normal)
+        if (WindowState == WindowState.Normal)
         {
             s.WindowX = Position.X;
             s.WindowY = Position.Y;

@@ -29,7 +29,7 @@ public partial class RomImagesDialog : Window
     {
         if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out int kind)
             || kind < 0 || kind >= _paths.Length) return;
-        var topLevel = TopLevel.GetTopLevel(this);
+        var topLevel = GetTopLevel(this);
         if (topLevel == null) return;
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {

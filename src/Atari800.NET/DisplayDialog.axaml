@@ -16,14 +16,6 @@
         <ComboBoxItem>Fill (crop)</ComboBoxItem>
       </ComboBox>
     </StackPanel>
-    <StackPanel Orientation="Horizontal" Spacing="8">
-      <TextBlock VerticalAlignment="Center" Text="Scaling:" />
-      <ComboBox x:Name="InterpCombo" Width="160" SelectedIndex="1">
-        <ComboBoxItem>Pixelated (no interpolation)</ComboBoxItem>
-        <ComboBoxItem>Smooth (high quality)</ComboBoxItem>
-      </ComboBox>
-    </StackPanel>
-
     <Separator />
     <TextBlock Text="Colours" FontWeight="Bold" FontSize="14" />
     <StackPanel Orientation="Horizontal" Spacing="8">

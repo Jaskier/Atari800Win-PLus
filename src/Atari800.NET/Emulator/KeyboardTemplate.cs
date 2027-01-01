@@ -136,7 +136,7 @@ internal static class KeyboardTemplateService
         {
             // Arrows are governed by the Arrow-mode combo, not by templates.
             if (k is Key.Up or Key.Down or Key.Left or Key.Right) continue;
-            int code = AtariKeyMap.ToAtariScancode(k, Avalonia.Input.KeyModifiers.None);
+            int code = AtariKeyMap.ToAtariScancode(k, KeyModifiers.None);
             if (code < 0) continue;
             t.Entries.Add(new KeyboardTemplateEntry
             {
