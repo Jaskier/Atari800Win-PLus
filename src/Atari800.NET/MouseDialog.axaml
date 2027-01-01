@@ -2,12 +2,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Atari800.NET.MouseDialog"
         Title="Mouse"
-        Width="420" Height="300"
+        Width="420" Height="240"
         WindowStartupLocation="CenterOwner"
         CanResize="False">
   <StackPanel Margin="16" Spacing="8">
 
-    <Grid ColumnDefinitions="150,200" RowDefinitions="Auto,Auto,Auto">
+    <Grid ColumnDefinitions="150,200" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
       <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Device:" />
       <ComboBox Grid.Row="0" Grid.Column="1" x:Name="DeviceCombo" SelectedIndex="0">
         <ComboBoxItem>None</ComboBoxItem>
@@ -29,8 +29,7 @@
         <ComboBoxItem>Port 4</ComboBoxItem>
       </ComboBox>
       <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="Sensitivity (1-10):" />
-      <NumericUpDown Grid.Row="2" Grid.Column="1" x:Name="SpeedBox"
-                     Minimum="1" Maximum="10" Increment="1" Value="3" />
+      <NumericUpDown Grid.Row="2" Grid.Column="1" x:Name="SpeedBox" Minimum="1" Maximum="10" Increment="1" Value="3" />
     </Grid>
 
     <Separator />
