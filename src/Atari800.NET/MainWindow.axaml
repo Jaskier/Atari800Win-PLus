@@ -130,7 +130,7 @@
           <MenuItem x:Name="CrashMonitorItem" Header="Open _Monitor" ToggleType="Radio" Click="OnCrashActionClick" Tag="1" />
           <MenuItem x:Name="CrashStopItem" Header="_Stop Emulator" ToggleType="Radio" Click="OnCrashActionClick" Tag="2" />
         </MenuItem>
-        <MenuItem Header="File _Associations..." Click="OnFileAssocClick" />
+        <MenuItem x:Name="FileAssocItem" Header="File _Associations..." Click="OnFileAssocClick" />
         <MenuItem Header="Clear _all settings..." Click="OnClearSettingsClick" />
         <Separator />
         <MenuItem Header="_Convert">

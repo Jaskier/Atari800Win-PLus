@@ -285,6 +285,7 @@ public static class EmulatorNetCore
     public static void ApplySettings()
     {
         var s = SettingsService.Current;
+        SeedMissingRomPaths();
         A800Native.a800_set_machine_type(s.MachineType);
         A800Native.a800_set_tv_mode(s.TvMode);
         A800Native.a800_set_memory_size(s.MemorySize);
@@ -308,6 +309,27 @@ public static class EmulatorNetCore
 
         AtariKeyMap.ArrowMode = (AtariKeyMap.ArrowKeyMode)s.ArrowMode;
         KeyboardTemplateService.Apply(s.KeyboardTemplateFile, s.UseKeyboardTemplate);
+    }
+
+    /// <summary>Fills still-empty ROM path slots from the "Rom" folder shipped next
+    /// to the exe (canonical names per slot, case-insensitive). User-picked paths
+    /// always win; result is persisted so the RomImages dialog shows it.</summary>
+    static void SeedMissingRomPaths()
+    {
+        var s = SettingsService.Current;
+        string dir = Path.Combine(AppContext.BaseDirectory, "Rom");
+        if (!Directory.Exists(dir)) return;
+        // slot order matches a800_set_rom_path: OSA, OSB, XL/XE, 5200, BASIC
+        string[] names = { "atariosa.rom", "atariosb.rom", "atarixl.rom", "atari5200.rom", "ataribas.rom" };
+        bool changed = false;
+        for (int k = 0; k < 5; k++)
+        {
+            if (!string.IsNullOrEmpty(s.RomPaths[k])) continue;
+            foreach (string f in Directory.EnumerateFiles(dir))
+                if (string.Equals(Path.GetFileName(f), names[k], StringComparison.OrdinalIgnoreCase))
+                { s.RomPaths[k] = f; changed = true; break; }
+        }
+        if (changed) SettingsService.Save();
     }
 
     /// <summary>Copy the core-owned state (machine/sound/joystick/ROM/preset/

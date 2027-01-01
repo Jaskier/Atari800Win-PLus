@@ -165,6 +165,12 @@ public static class SettingsService
             Current.RomPaths = new string[5];
         if (Current.JoyAutofire == null || Current.JoyAutofire.Length != 4)
             Current.JoyAutofire = new int[4];
+        // Shipped layout: a relative "Rom" folder next to the exe is the default ROM dir.
+        if (string.IsNullOrEmpty(Current.LastRomDir))
+        {
+            string rom = Path.Combine(AppContext.BaseDirectory, "Rom");
+            if (Directory.Exists(rom)) Current.LastRomDir = rom;
+        }
     }
 
     public static void Save()

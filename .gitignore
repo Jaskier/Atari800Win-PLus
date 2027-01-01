@@ -28,4 +28,7 @@ _ReSharper*/
 bin/
 obj/
 /packages/
+# build-ubuntu.sh output
+dist/
+*.tar.gz
 .git

@@ -40,9 +40,11 @@ public partial class FirstRunWizard : Window
     private void ShowStep()
     {
         PanelRom.IsVisible = _step == 0;
-        PanelAssoc.IsVisible = _step == 1;
+        PanelAssoc.IsVisible = _step == 1 && FileAssociations.Supported;
         PanelDone.IsVisible = _step == 2;
-        StepTitle.Text = _step switch { 0 => "Step 1 of 3: ROM files", 1 => "Step 2 of 3: File associations", _ => "Step 3 of 3: Ready" };
+        int total = FileAssociations.Supported ? 3 : 2; // no associations step off Windows
+        int no = FileAssociations.Supported || _step == 0 ? _step + 1 : 2;
+        StepTitle.Text = $"Step {no} of {total}: " + (_step switch { 0 => "ROM files", 1 => "File associations", _ => "Ready" });
         BackButton.IsVisible = _step > 0;
         SkipButton.IsVisible = _step < 2;
         NextButton.Content = _step == 2 ? "Finish" : "Next";
@@ -115,12 +117,14 @@ public partial class FirstRunWizard : Window
             return;
         }
         _step++;
+        if (!FileAssociations.Supported && _step == 1) _step++; // skip associations off Windows
         ShowStep();
     }
 
     private void OnBackClick(object? sender, RoutedEventArgs e)
     {
         if (_step > 0) _step--;
+        if (!FileAssociations.Supported && _step == 1) _step--;
         ShowStep();
     }
 

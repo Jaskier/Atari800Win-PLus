@@ -42,6 +42,7 @@ public partial class MainWindow : Window, ICommand
         if (st.WindowMaximized) WindowState = WindowState.Maximized;
 
         InitializeComponent();
+        FileAssocItem.IsVisible = FileAssociations.Supported; // reg.exe HKCU is Windows-only
         BuildShaderFileMenu();
         Loaded += OnLoaded;
         Closing += OnClosing;
