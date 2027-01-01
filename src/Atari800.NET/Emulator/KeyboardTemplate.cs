@@ -4,9 +4,10 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Atari800.NET.Emulator.Native;
 using Avalonia.Input;
 
-namespace Atari800.NET;
+namespace Atari800.NET.Emulator;
 
 /// <summary>One PC-key -> Atari-key remap, modelled on the original Win+
 /// keyboard template (PC key -> Atari key + Control/Shift, k2.png).</summary>
@@ -135,7 +136,7 @@ internal static class KeyboardTemplateService
         {
             // Arrows are governed by the Arrow-mode combo, not by templates.
             if (k is Key.Up or Key.Down or Key.Left or Key.Right) continue;
-            int code = Native.AtariKeyMap.ToAtariScancode(k, Avalonia.Input.KeyModifiers.None);
+            int code = AtariKeyMap.ToAtariScancode(k, Avalonia.Input.KeyModifiers.None);
             if (code < 0) continue;
             t.Entries.Add(new KeyboardTemplateEntry
             {

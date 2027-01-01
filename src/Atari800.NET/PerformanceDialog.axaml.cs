@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using Atari800.NET.Emulator;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 

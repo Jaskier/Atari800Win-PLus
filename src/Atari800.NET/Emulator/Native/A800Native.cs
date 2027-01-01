@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace Atari800.NET.Native;
+namespace Atari800.NET.Emulator.Native;
 
 /// <summary>
 /// P/Invoke bindings to the native a800net shim (src/native/include/a800_net.h).

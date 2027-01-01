@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Avalonia.Input;
 
-namespace Atari800.NET;
+namespace Atari800.NET.Emulator;
 
 /// <summary>
 /// Central hotkey table — replicates the accelerator map of the original

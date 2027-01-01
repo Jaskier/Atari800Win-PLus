@@ -3,6 +3,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:n="clr-namespace:Atari800.NET"
+        xmlns:emulator="clr-namespace:Atari800.NET.Emulator"
         mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="560"
         x:Class="Atari800.NET.MainWindow"
         Title="Atari800 .NET"
@@ -191,7 +192,7 @@
       <Panel>
         <!-- GPU shader path (Scanlines); sits behind the Image which stays the
              pointer target (Opacity 0 keeps hit-testing, unlike IsVisible). -->
-        <n:ScreenShader x:Name="ScreenShader"
+        <emulator:ScreenShader x:Name="ScreenShader"
                       PointerPressed="OnScreenPointerPressed"
                       PointerReleased="OnScreenPointerReleased"
                       PointerMoved="OnScreenPointerMoved" />

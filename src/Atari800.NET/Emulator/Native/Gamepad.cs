@@ -1,6 +1,6 @@
 using System;
 
-namespace Atari800.NET.Native;
+namespace Atari800.NET.Emulator.Native;
 
 /// <summary>
 /// OS-appropriate physical gamepad source: winmm on Windows, evdev on Linux,

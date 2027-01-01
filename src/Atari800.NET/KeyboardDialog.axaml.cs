@@ -1,10 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
+using Atari800.NET.Emulator;
+using Atari800.NET.Emulator.Native;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using Atari800.NET.Native;
 
 namespace Atari800.NET;
 

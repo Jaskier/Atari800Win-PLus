@@ -1,4 +1,4 @@
-namespace Atari800.NET;
+namespace Atari800.NET.Emulator;
 
 /// <summary>Cartridge hardware types, mirroring the Win32 CartridgeTypeDlg
 /// table (Sources/GUI/CartridgeTypeDlg.cpp s_aCartTypeInfo) with ids from

@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:n="clr-namespace:Atari800.NET"
+        xmlns:emulator="clr-namespace:Atari800.NET.Emulator"
         x:Class="Atari800.NET.KeyboardTemplateEditor"
         Title="Keyboard Template"
         MinWidth="480" MinHeight="360"
@@ -28,7 +29,7 @@
 
     <ListBox Grid.Row="2" x:Name="EntriesList" MinHeight="120">
       <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="n:KeyboardTemplateEntry">
+        <DataTemplate x:DataType="emulator:KeyboardTemplateEntry">
           <TextBlock Text="{Binding Display}" FontFamily="Consolas,Menlo,monospace" />
         </DataTemplate>
       </ListBox.ItemTemplate>

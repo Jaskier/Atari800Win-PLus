@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Atari800.NET.Emulator;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -14,27 +12,20 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
-using Atari800.NET.Native;
-using HK = Atari800.NET.KeyBindings;
+using HK = Atari800.NET.Emulator.KeyBindings;
 
 namespace Atari800.NET;
 
+/// <summary>
+/// GUI shell only. Everything that talks to the emulator core goes through the
+/// Emulator/ classes: EmulatorNetCore (the sole A800Native mediator), FrameLoop,
+/// FramebufferDisplay, KeyboardInput, MouseCapture.
+/// </summary>
 public partial class MainWindow : Window, ICommand
 {
-    private WriteableBitmap? _bitmap;
-    private int _width, _height, _stride;
-    private CancellationTokenSource? _cts;
-    private Task? _frameTask;
-    private bool _initialized;
-    private IntPtr _fbPtr;
-    private volatile bool _paused;
-    private volatile bool _fullSpeed;
-
-    [DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint period);
-    [DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint period);
+    private FramebufferDisplay? _display;
 
     public MainWindow()
     {
@@ -61,7 +52,7 @@ public partial class MainWindow : Window, ICommand
         AskBootItem.IsChecked = st.AskBootType;
         StatusIndicators.IsVisible = st.ShowStatusIndicators;
 
-        _fullSpeed = st.FullSpeed;
+        FrameLoop.FullSpeed = st.FullSpeed;
         EmulationMenu.SubmenuOpened += (_, _) => UpdateRunMenuChecks();
         // Menu/focus must never steal keys from the emulated machine: capture
         // KeyDown in the tunnel before Menu can use arrows for focus navigation.
@@ -77,8 +68,8 @@ public partial class MainWindow : Window, ICommand
         // resumes itself (the user un-pauses with F9 / the menu).
         Deactivated += (_, _) =>
         {
-            SetMouseCaptured(false); // Alt-Tab releases the captured mouse (F12 re-captures)
-            if (SettingsService.Current.PauseOnDeactivated && !_paused && _cts != null)
+            ReleaseMouseCapture(); // Alt-Tab releases the captured mouse (F12 re-captures)
+            if (SettingsService.Current.PauseOnDeactivated && !FrameLoop.Paused && FrameLoop.IsRunning)
                 SetPaused(true);
         };
     }
@@ -95,7 +86,7 @@ public partial class MainWindow : Window, ICommand
             return;
         }
 
-        int rc = A800Native.a800_init(romDir, null);
+        int rc = EmulatorNetCore.Init(romDir);
         if (rc != 0)
         {
             StatusText.Text = $"a800_init failed (code {rc})";
@@ -103,81 +94,34 @@ public partial class MainWindow : Window, ICommand
             return;
         }
 
-        _width = A800Native.a800_framebuffer_width();
-        _height = A800Native.a800_framebuffer_height();
-        _stride = A800Native.a800_framebuffer_stride();
-        _fbPtr = A800Native.a800_get_framebuffer();
-        _initialized = true;
-
         // A first run seeds the settings from the core's own defaults
         // (so the dialogs echo real state); later runs restore what was saved.
-        if (SettingsService.IsFresh) { SyncToSettings(); SettingsService.Save(); }
-        ApplySettingsToCore();
+        if (SettingsService.IsFresh) { EmulatorNetCore.SyncToSettings(); SettingsService.Save(); }
+        EmulatorNetCore.ApplySettings();
         ApplyDisplaySettings();
 
         // Re-mount the disks and hard-disk dirs saved at the end of the last
         // session (Disk drives.. / Hard disks.. windows).
-        var st = SettingsService.Current;
-        int restored = 0;
-        if (st.DiskPaths != null)
-            for (int d = 0; d < 8 && d < st.DiskPaths.Length; d++)
-            {
-                var p = st.DiskPaths[d];
-                if (string.IsNullOrEmpty(p) || !File.Exists(p)) continue;
-                bool ro = st.DiskReadOnly != null && d < st.DiskReadOnly.Length && st.DiskReadOnly[d];
-                if (A800Native.a800_open_file(p, false, d + 1, ro) > 0) restored++;
-            }
-        if (st.HddDirs != null)
-            for (int i = 0; i < 4 && i < st.HddDirs.Length; i++)
-            {
-                var dir = st.HddDirs[i];
-                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) A800Native.a800_set_h_dir(i, dir);
-            }
-        A800Native.a800_set_h_read_only(st.HddReadOnly ? 1 : 0);
-        A800Native.a800_set_h_patch(st.HddPatch);
-
-        // Re-attach last session's tape and cartridge
-        if (!string.IsNullOrEmpty(st.TapeFile) && File.Exists(st.TapeFile))
-            A800Native.a800_tape_insert(st.TapeFile);
-        if (!string.IsNullOrEmpty(st.CartFile) && File.Exists(st.CartFile))
-        {
-            int cartSize = A800Native.a800_cart_insert(st.CartFile);
-            if (cartSize > 0 && st.CartType != 0) A800Native.a800_cart_set_type(st.CartType);
-        }
+        int restored = EmulatorNetCore.RestoreLastSession();
 
         // Pre-render one frame so the window isn't black before Start.
-        A800Native.a800_step();
-        _bitmap = new WriteableBitmap(new PixelSize(_width, _height), new Vector(96, 96), PixelFormat.Bgra8888);
-        CopyFrameToBitmap();
-        ScreenImage.Source = _bitmap;
+        EmulatorNetCore.Step();
+        _display = new FramebufferDisplay();
+        _display.CopyFromCore();
+        ScreenImage.Source = _display.Bitmap;
         ScreenImage.InvalidateVisual();
 
         // Optional: dump the framebuffer the GUI holds to a PPM (set
         // A800_DUMP_FIRST_FRAME=1) — used to verify the end-to-end video path
         // matches the native a800_test frame.ppm.
         if (Environment.GetEnvironmentVariable("A800_DUMP_FIRST_FRAME") == "1")
-        {
-            // Verification mode: cold-start + run 120 frames so the dump
-            // captures the boot screen (comparable to native a800_test's
-            // frame.ppm, which runs the same a800_start + 120 steps).
-            A800Native.a800_start(coldstart: true);
-            for (int i = 0; i < 120; i++) A800Native.a800_step();
-            int len = _stride * _height;
-            var bgra = new byte[len];
-            Marshal.Copy(_fbPtr, bgra, 0, len);
-            using var fs = File.Create("frame_gui.ppm");
-            fs.Write(System.Text.Encoding.ASCII.GetBytes($"P6\n{_width} {_height}\n255\n"));
-            var rgb = new byte[_width * _height * 3];
-            for (int i = 0; i < _width * _height; i++)
-            { rgb[i * 3] = bgra[i * 4 + 2]; rgb[i * 3 + 1] = bgra[i * 4 + 1]; rgb[i * 3 + 2] = bgra[i * 4]; }
-            fs.Write(rgb);
-        }
+            DumpVerificationFrame();
 
-        if (RomsAvailable())
+        if (EmulatorNetCore.OsRomPresent())
         {
             StartButton.IsEnabled = true;
             ResetButton.IsEnabled = true;
-            StatusText.Text = $"Ready — {_width}x{_height} @ {romDir}" +
+            StatusText.Text = $"Ready — {EmulatorNetCore.FramebufferWidth}x{EmulatorNetCore.FramebufferHeight} @ {romDir}" +
                 (restored > 0 ? $" · {restored} disk(s) restored" : "");
         }
         else
@@ -189,15 +133,33 @@ public partial class MainWindow : Window, ICommand
         }
     }
 
+    /// <summary>Verification mode: cold-start + run 120 frames so the dump captures
+    /// the boot screen (comparable to native a800_test's frame.ppm, which runs the
+    /// same a800_start + 120 steps).</summary>
+    private static void DumpVerificationFrame()
+    {
+        EmulatorNetCore.Start(coldstart: true);
+        for (int i = 0; i < 120; i++) EmulatorNetCore.Step();
+        int w = EmulatorNetCore.FramebufferWidth, h = EmulatorNetCore.FramebufferHeight;
+        var bgra = EmulatorNetCore.CopyFramebuffer();
+        if (bgra == null) return;
+        using var fs = File.Create("frame_gui.ppm");
+        fs.Write(System.Text.Encoding.ASCII.GetBytes($"P6\n{w} {h}\n255\n"));
+        var rgb = new byte[w * h * 3];
+        for (int i = 0; i < w * h; i++)
+        { rgb[i * 3] = bgra[i * 4 + 2]; rgb[i * 3 + 1] = bgra[i * 4 + 1]; rgb[i * 3 + 2] = bgra[i * 4]; }
+        fs.Write(rgb);
+    }
+
     private void OnStartClick(object? sender, RoutedEventArgs e)
     {
-        if (!_initialized) return;
+        if (!EmulatorNetCore.IsInitialized) return;
         // Resume after Stop: Stop only halts the frame loop — the core stays
         // alive, so booting again here would reboot the machine and lose state
         // (and used to crash: double Atari800_Initialise). Just restart the loop.
-        if (!A800Native.a800_is_started())
+        if (!EmulatorNetCore.IsStarted)
         {
-            int rc = A800Native.a800_start(coldstart: true);
+            int rc = EmulatorNetCore.Start(coldstart: true);
             if (rc != 0)
             {
                 StatusText.Text = $"a800_start failed (code {rc})";
@@ -213,7 +175,7 @@ public partial class MainWindow : Window, ICommand
     private void OnStopClick(object? sender, RoutedEventArgs e)
     {
         StopFrameLoop();
-        StartButton.IsEnabled = _initialized;
+        StartButton.IsEnabled = EmulatorNetCore.IsInitialized;
         StopButton.IsEnabled = false;
         StatusText.Text = "Stopped";
     }
@@ -228,15 +190,15 @@ public partial class MainWindow : Window, ICommand
         switch (btn.Tag as string)
         {
             // Console keys pull the CONSOL ($D01F) lines: masks match INPUT_CONSOL_*.
-            case "option": A800Native.a800_consol(4, btn.IsChecked == true); break;
-            case "select": A800Native.a800_consol(2, btn.IsChecked == true); break;
-            case "start":  A800Native.a800_consol(1, btn.IsChecked == true); break;
+            case "option": EmulatorNetCore.ConsoleKey(4, btn.IsChecked == true); break;
+            case "select": EmulatorNetCore.ConsoleKey(2, btn.IsChecked == true); break;
+            case "start":  EmulatorNetCore.ConsoleKey(1, btn.IsChecked == true); break;
             case "help":
                 // shortcut: AKEY_HELP (0x11) shares the shim's single g_key_code slot
                 // with physical typing, so a keystroke while latched drops Help and
                 // releasing the latch drops a still-held physical key. Upgrade: per-key
                 // state (bitmask) in a800_shim.c when held-key combos are needed.
-                A800Native.a800_key(0x11, btn.IsChecked == true); // AKEY_HELP
+                EmulatorNetCore.Key(0x11, btn.IsChecked == true); // AKEY_HELP
                 break;
         }
     }
@@ -246,13 +208,13 @@ public partial class MainWindow : Window, ICommand
     // vector while the frame loop runs, like the real hardware key.
     private void OnAtariResetClick(object? sender, RoutedEventArgs e)
     {
-        if (!A800Native.a800_is_started()) { StatusText.Text = "Not started"; return; }
-        A800Native.a800_boot(0);
+        if (!EmulatorNetCore.IsStarted) { StatusText.Text = "Not started"; return; }
+        EmulatorNetCore.Boot(0);
         StatusText.Text = "Atari RESET (warm)";
     }
 
     private void OnPauseClick(object? sender, RoutedEventArgs e) => TogglePause();
-    private void OnFullSpeedClick(object? sender, RoutedEventArgs e) => SetFullSpeed(!_fullSpeed);
+    private void OnFullSpeedClick(object? sender, RoutedEventArgs e) => SetFullSpeed(!FrameLoop.FullSpeed);
     private void OnRestartClick(object? sender, RoutedEventArgs e) => Reboot(cold: true);
 
     private void OnPauseDeactClick(object? sender, RoutedEventArgs e)
@@ -260,18 +222,18 @@ public partial class MainWindow : Window, ICommand
 
     private void TogglePause()
     {
-        if (_cts == null) { StatusText.Text = "Nothing running to pause"; return; }
-        SetPaused(!_paused);
+        if (!FrameLoop.IsRunning) { StatusText.Text = "Nothing running to pause"; return; }
+        SetPaused(!FrameLoop.Paused);
     }
 
     private void SetPaused(bool paused)
     {
-        if (_paused == paused) return;
-        _paused = paused;
+        if (FrameLoop.Paused == paused) return;
+        FrameLoop.Paused = paused;
         if (paused)
         {
             // A key held when the pause hit would otherwise stay stuck down.
-            A800Native.a800_key(0, false);
+            EmulatorNetCore.ReleaseHeldKeys();
             RunLed.Fill = new SolidColorBrush(Color.FromRgb(0xE8, 0xC0, 0x20));
             RunStateText.Text = "PAUSE";
             FpsText.Text = "";
@@ -288,7 +250,7 @@ public partial class MainWindow : Window, ICommand
 
     internal void SetFullSpeed(bool on)
     {
-        _fullSpeed = on;
+        FrameLoop.FullSpeed = on;
         SettingsService.Current.FullSpeed = on;
         FullSpeedItem.IsChecked = on;
         StatusText.Text = on ? "Full speed (uncapped)" : "Normal speed";
@@ -296,8 +258,8 @@ public partial class MainWindow : Window, ICommand
 
     private void UpdateRunMenuChecks()
     {
-        PauseItem.IsChecked = _paused && _cts != null;
-        FullSpeedItem.IsChecked = _fullSpeed;
+        PauseItem.IsChecked = FrameLoop.Paused && FrameLoop.IsRunning;
+        FullSpeedItem.IsChecked = FrameLoop.FullSpeed;
         PauseDeactItem.IsChecked = SettingsService.Current.PauseOnDeactivated;
     }
 
@@ -307,25 +269,25 @@ public partial class MainWindow : Window, ICommand
 
     private void OnMachineClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem { Tag: string tag } || !_initialized) return;
+        if (sender is not MenuItem { Tag: string tag } || !EmulatorNetCore.IsInitialized) return;
         if (!int.TryParse(tag, out int machine)) return;
-        A800Native.a800_set_machine_type(machine);
+        EmulatorNetCore.MachineType = machine;
         StatusText.Text = $"Machine set to {machine} — press Reset to apply";
     }
 
     private void OnTvModeClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem item || !_initialized) return;
+        if (sender is not MenuItem item || !EmulatorNetCore.IsInitialized) return;
         if (item.Tag is not string tag || !int.TryParse(tag, out int tv)) return;
-        A800Native.a800_set_tv_mode(tv);
+        EmulatorNetCore.TvMode = tv;
         StatusText.Text = $"TV mode set to {item.Header}";
     }
 
     private void OnMemorySizeClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem item || !_initialized) return;
+        if (sender is not MenuItem item || !EmulatorNetCore.IsInitialized) return;
         if (item.Tag is not string tag || !int.TryParse(tag, out int size)) return;
-        A800Native.a800_set_memory_size(size);
+        EmulatorNetCore.MemorySize = size;
         StatusText.Text = $"Memory size set to {item.Header} — press Reset to apply";
     }
 
@@ -333,35 +295,24 @@ public partial class MainWindow : Window, ICommand
     /// current machine/TV/memory state (the core can change them outside the menu).</summary>
     private void UpdateAtariMenuChecks()
     {
-        if (!_initialized) return;
-        int machine = A800Native.a800_get_machine_type();
-        int tv = A800Native.a800_get_tv_mode();
-        int memory = A800Native.a800_get_memory_size();
+        if (!EmulatorNetCore.IsInitialized) return;
+        string machine = EmulatorNetCore.MachineType.ToString();
+        string tv = EmulatorNetCore.TvMode.ToString();
+        string memory = EmulatorNetCore.MemorySize.ToString();
         foreach (var item in MachineMenu.Items.OfType<MenuItem>())
-            item.IsChecked = (item.Tag as string) == machine.ToString();
+            item.IsChecked = (item.Tag as string) == machine;
         foreach (var item in TvMenu.Items.OfType<MenuItem>())
-            item.IsChecked = (item.Tag as string) == tv.ToString();
+            item.IsChecked = (item.Tag as string) == tv;
         foreach (var item in MemoryMenu.Items.OfType<MenuItem>())
-            item.IsChecked = (item.Tag as string) == memory.ToString();
-    }
-
-    /// <summary>True when the OS ROM file for the current machine exists on disk.
-    /// BASIC is optional in the core (MEMORY_have_basic flag, "none" allowed),
-    /// so only the machine's OS ROM is required to run.</summary>
-    private bool RomsAvailable()
-    {
-        int machine = A800Native.a800_get_machine_type();
-        int osKind = machine switch { 0 => 0, 1 => 1, 3 => 3, _ => 2 };
-        string os = A800Native.a800_get_rom_path(osKind) ?? "";
-        return os.Length > 0 && File.Exists(os);
+            item.IsChecked = (item.Tag as string) == memory;
     }
 
     /// <summary>Re-checks ROM availability after the user edits paths in the
     /// ROM images dialog and enables/disables Start + Reset accordingly.</summary>
     internal void RefreshRomAvailability()
     {
-        if (!_initialized) return;
-        bool ok = RomsAvailable();
+        if (!EmulatorNetCore.IsInitialized) return;
+        bool ok = EmulatorNetCore.OsRomPresent();
         StartButton.IsEnabled = ok;
         ResetButton.IsEnabled = ok;
         StatusText.Text = ok
@@ -371,8 +322,8 @@ public partial class MainWindow : Window, ICommand
 
     private void OnResetColoursClick(object? sender, RoutedEventArgs e)
     {
-        if (!_initialized) return;
-        A800Native.a800_reset_colours();
+        if (!EmulatorNetCore.IsInitialized) return;
+        EmulatorNetCore.ResetColours();
         StatusText.Text = "Colours reset";
     }
 
@@ -380,59 +331,46 @@ public partial class MainWindow : Window, ICommand
 
     private void OnCoreOptionClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem { Tag: string tag } || !_initialized) return;
+        if (sender is not MenuItem { Tag: string tag } || !EmulatorNetCore.IsInitialized) return;
         switch (tag)
         {
-            case "sio": ToggleSioPatch(); break;
-            case "h": SetOption(A800Native.a800_get_h_patch(), A800Native.a800_set_h_patch, "H: hard-disk patch"); break;
-            case "p": SetOption(A800Native.a800_get_p_patch(), A800Native.a800_set_p_patch, "P: printer patch"); break;
-            case "r": SetOption(A800Native.a800_get_r_patch(), A800Native.a800_set_r_patch, "R: TCP/IP patch"); break;
+            case "sio": TogglePatch(() => EmulatorNetCore.SioPatch, v => EmulatorNetCore.SioPatch = v, "SIO patch"); break;
+            case "h": TogglePatch(() => EmulatorNetCore.HPatch, v => EmulatorNetCore.HPatch = v, "H: hard-disk patch"); break;
+            case "p": TogglePatch(() => EmulatorNetCore.PPatch, v => EmulatorNetCore.PPatch = v, "P: printer patch"); break;
+            case "r": TogglePatch(() => EmulatorNetCore.RPatch, v => EmulatorNetCore.RPatch = v, "R: TCP/IP patch"); break;
             case "basic": ToggleDisableBasic(); break;
-            case "collisions": ToggleCollisions(); break;
+            case "collisions": TogglePatch(() => EmulatorNetCore.CollisionsEnabled, v => EmulatorNetCore.CollisionsEnabled = v, "Collisions"); break;
         }
         UpdateCoreOptionChecks();
     }
 
-    private void SetOption(int current, Action<int> setter, string name)
+    private void TogglePatch(Func<bool> get, Action<bool> set, string name)
     {
-        int on = current == 0 ? 1 : 0;
-        setter(on);
-        StatusText.Text = $"{name} {(on != 0 ? "enabled" : "disabled")}";
-    }
-
-    private void ToggleSioPatch()
-    {
-        int on = A800Native.a800_get_sio_patch() == 0 ? 1 : 0;
-        A800Native.a800_set_sio_patch(on);
-        StatusText.Text = $"SIO patch {(on != 0 ? "enabled" : "disabled")}";
-    }
-
-    private void ToggleCollisions()
-    {
-        int en = A800Native.a800_get_collisions_enabled() == 0 ? 1 : 0;
-        A800Native.a800_set_collisions_enabled(en);
-        StatusText.Text = en != 0 ? "Collisions enabled" : "Collisions disabled";
+        bool on = !get();
+        set(on);
+        StatusText.Text = $"{name} {(on ? "enabled" : "disabled")}";
     }
 
     /// <summary>The old app rebooted on this toggle (MS_REBOOT_WHEN_BASIC):
     /// BASIC mapping is baked in while the OS initialises.</summary>
     private void ToggleDisableBasic()
     {
-        int on = A800Native.a800_get_disable_basic() == 0 ? 1 : 0;
-        A800Native.a800_set_disable_basic(on);
+        bool on = !EmulatorNetCore.DisableBasic;
+        EmulatorNetCore.DisableBasic = on;
         Reboot(cold: true);
-        StatusText.Text = on != 0 ? "BASIC disabled — rebooted" : "BASIC enabled — rebooted";
+        StatusText.Text = on ? "BASIC disabled — rebooted" : "BASIC enabled — rebooted";
     }
 
     private void UpdateCoreOptionChecks()
     {
-        if (!_initialized) return;
-        SioPatchItem.IsChecked = A800Native.a800_get_sio_patch() != 0;
-        HPatchItem.IsChecked = A800Native.a800_get_h_patch() != 0;
-        PPatchItem.IsChecked = A800Native.a800_get_p_patch() != 0;
-        RPatchItem.IsChecked = A800Native.a800_get_r_patch() != 0;
-        DisableBasicItem.IsChecked = A800Native.a800_get_disable_basic() != 0;
-        CollisionsItem.IsChecked = A800Native.a800_get_collisions_enabled() == 0;
+        if (!EmulatorNetCore.IsInitialized) return;
+        SioPatchItem.IsChecked = EmulatorNetCore.SioPatch;
+        HPatchItem.IsChecked = EmulatorNetCore.HPatch;
+        PPatchItem.IsChecked = EmulatorNetCore.PPatch;
+        RPatchItem.IsChecked = EmulatorNetCore.RPatch;
+        DisableBasicItem.IsChecked = EmulatorNetCore.DisableBasic;
+        // The item means "Collisions disabled", hence the negation.
+        CollisionsItem.IsChecked = !EmulatorNetCore.CollisionsEnabled;
     }
 
     private void OnAboutClick(object? sender, RoutedEventArgs e)
@@ -455,7 +393,7 @@ public partial class MainWindow : Window, ICommand
         // MouseDialog persists itself on close; here we only drop a live capture
         // whose device was just switched to None.
         var d = new MouseDialog();
-        d.Closed += (_, _) => { if (A800Native.a800_get_mouse_mode() == 0) SetMouseCaptured(false); };
+        d.Closed += (_, _) => { if (EmulatorNetCore.MouseMode == 0) SetMouseCaptured(false); };
         d.Show();
     }
 
@@ -525,7 +463,7 @@ public partial class MainWindow : Window, ICommand
 
     private void EjectAllDisks()
     {
-        for (int d = 0; d < 8; d++) A800Native.a800_disk_dismount(d);
+        EmulatorNetCore.EjectAllDisks();
         StatusText.Text = "All disks ejected";
     }
 
@@ -560,7 +498,7 @@ public partial class MainWindow : Window, ICommand
         if (files.Count == 0) return;
         var path = files[0].Path.LocalPath;
         RememberDirectory(path, d => SettingsService.Current.LastDiskDir = d);
-        int result = A800Native.a800_open_file(path, reboot, diskno, false);
+        int result = EmulatorNetCore.OpenFile(path, reboot, diskno, false);
         StatusText.Text = result > 0
             ? $"Mounted {Path.GetFileName(path)} (type {result})"
             : $"Failed to mount {Path.GetFileName(path)}";
@@ -569,10 +507,10 @@ public partial class MainWindow : Window, ICommand
     private async void OnOpenRomClick(object? sender, RoutedEventArgs e)
     {
         // Boot choice only matters while the machine runs; a stopped machine boots on Start.
-        int boot = A800Native.a800_is_started() ? await AskBootAsync("the ROM", 2) : 2;
+        int boot = EmulatorNetCore.IsStarted ? await AskBootAsync("the ROM", 2) : 2;
         if (boot < 0) { StatusText.Text = "Open ROM cancelled"; return; }
         await MountFileAsync("Open ROM", RomPatterns, reboot: boot == 2, diskno: 0);
-        if (boot == 1 && A800Native.a800_is_started()) A800Native.a800_boot(0);
+        if (boot == 1 && EmulatorNetCore.IsStarted) EmulatorNetCore.Boot(0);
     }
 
     private async void OnOpenCartClick(object? sender, RoutedEventArgs e)
@@ -590,7 +528,7 @@ public partial class MainWindow : Window, ICommand
         string path = files[0].Path.LocalPath;
         RememberDirectory(path, d => SettingsService.Current.LastCartDir = d);
 
-        int size = A800Native.a800_cart_insert(path);
+        int size = EmulatorNetCore.CartInsert(path);
         if (size < 0)
         {
             StatusText.Text = size switch
@@ -602,7 +540,7 @@ public partial class MainWindow : Window, ICommand
             };
             return;
         }
-        int type = A800Native.a800_cart_type();
+        int type = EmulatorNetCore.CartType;
         if (size > 0)
         {
             // Raw image whose size alone does not identify the hardware: ask,
@@ -611,35 +549,35 @@ public partial class MainWindow : Window, ICommand
             await dlg.ShowDialog(this);
             if (dlg.Result < 0)
             {
-                A800Native.a800_cart_remove();
+                EmulatorNetCore.CartRemove();
                 StatusText.Text = "Cartridge attach cancelled";
                 return;
             }
             type = dlg.Result;
-            A800Native.a800_cart_set_type(type);
+            EmulatorNetCore.CartType = type;
         }
-        if (A800Native.a800_is_started())
+        if (EmulatorNetCore.IsStarted)
         {
             int boot = await AskBootAsync(Path.GetFileName(path), 2);
             if (boot < 0)
             {
-                A800Native.a800_cart_remove();
+                EmulatorNetCore.CartRemove();
                 SettingsService.Current.CartFile = "";
                 SettingsService.Current.CartType = 0;
                 StatusText.Text = "Cartridge attach cancelled";
                 return;
             }
-            if (boot == 2) A800Native.a800_boot(1);
-            else if (boot == 1) A800Native.a800_boot(0);
+            if (boot == 2) EmulatorNetCore.Boot(1);
+            else if (boot == 1) EmulatorNetCore.Boot(0);
         }
         SettingsService.Current.CartFile = path;
         SettingsService.Current.CartType = type;
-        StatusText.Text = $"Cartridge attached: {CartTypeName(type)}";
+        StatusText.Text = $"Cartridge attached: {EmulatorNetCore.CartTypeName(type)}";
     }
 
     private void OnDetachCartClick(object? sender, RoutedEventArgs e)
     {
-        A800Native.a800_cart_remove();
+        EmulatorNetCore.CartRemove();
         SettingsService.Current.CartFile = "";
         SettingsService.Current.CartType = 0;
         StatusText.Text = "Cartridge detached - reset to apply";
@@ -661,7 +599,7 @@ public partial class MainWindow : Window, ICommand
         if (files.Count == 0) return;
         string path = files[0].Path.LocalPath;
         RememberDirectory(path, d => SettingsService.Current.LastTapeDir = d);
-        bool ok = A800Native.a800_tape_insert(path) > 0 && A800Native.a800_tape_present() != 0;
+        bool ok = EmulatorNetCore.TapeInsert(path) > 0 && EmulatorNetCore.TapePresent;
         StatusText.Text = ok
             ? $"Tape attached: {Path.GetFileName(path)}"
             : $"Failed to attach tape: {Path.GetFileName(path)}";
@@ -694,14 +632,6 @@ public partial class MainWindow : Window, ICommand
     internal void SetStatusText(string text) => StatusText.Text = text;
     internal void RememberPath(string pickedPath, Action<string> setter) => RememberDirectory(pickedPath, setter);
 
-    private static string CartTypeName(int id)
-    {
-        foreach (var t in CartTypes.All)
-            if (t.Id == id) return t.Name;
-        return id == 0 ? "unknown type" : $"type {id}";
-    }
-
-
     private void OnOpenDiskClick(object? sender, RoutedEventArgs e)
         => _ = MountDiskAsync();
 
@@ -712,7 +642,7 @@ public partial class MainWindow : Window, ICommand
     // shortcut: no hot-swap while running; add a mount-only path if ever needed.
     private async Task MountDiskAsync()
     {
-        if (!_initialized)
+        if (!EmulatorNetCore.IsInitialized)
         {
             StatusText.Text = "Initialise the machine first";
             return;
@@ -733,7 +663,7 @@ public partial class MainWindow : Window, ICommand
 
         int boot = await AskBootAsync(Path.GetFileName(path), 2);
         StopFrameLoop();
-        if (A800Native.a800_start(coldstart: false) != 0)
+        if (EmulatorNetCore.Start(coldstart: false) != 0)
         {
             StartFrameLoop();
             StatusText.Text = "a800_start failed";
@@ -745,8 +675,8 @@ public partial class MainWindow : Window, ICommand
             StatusText.Text = "Open Disk cancelled - nothing mounted";
             return;
         }
-        int result = A800Native.a800_open_file(path, reboot: boot == 2, diskno: 1, false);
-        if (boot == 1) A800Native.a800_boot(0);
+        int result = EmulatorNetCore.OpenFile(path, reboot: boot == 2, diskno: 1, false);
+        if (boot == 1) EmulatorNetCore.Boot(0);
         StartFrameLoop();
 
         StartButton.IsEnabled = false;
@@ -773,9 +703,9 @@ public partial class MainWindow : Window, ICommand
         };
         var file = await topLevel.StorageProvider.SaveFilePickerAsync(options);
         if (file == null) return;
-        int result = A800Native.a800_save_state(file.Path.LocalPath, verbose ? 1 : 0);
-        if (result > 0) RememberDirectory(file.Path.LocalPath, d => SettingsService.Current.LastStateDir = d);
-        StatusText.Text = result > 0 ? "State saved" : "Save failed";
+        bool ok = EmulatorNetCore.SaveState(file.Path.LocalPath, verbose);
+        if (ok) RememberDirectory(file.Path.LocalPath, d => SettingsService.Current.LastStateDir = d);
+        StatusText.Text = ok ? "State saved" : "Save failed";
     }
 
     private async Task LoadStateFlow()
@@ -791,101 +721,29 @@ public partial class MainWindow : Window, ICommand
         };
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(options);
         if (files.Count == 0) return;
-        int result = A800Native.a800_load_state(files[0].Path.LocalPath);
-        if (result > 0) RememberDirectory(files[0].Path.LocalPath, d => SettingsService.Current.LastStateDir = d);
-        StatusText.Text = result > 0 ? "State loaded" : "Load failed";
+        bool ok = EmulatorNetCore.LoadState(files[0].Path.LocalPath);
+        if (ok) RememberDirectory(files[0].Path.LocalPath, d => SettingsService.Current.LastStateDir = d);
+        StatusText.Text = ok ? "State loaded" : "Load failed";
     }
 
     private void StartFrameLoop()
     {
-        _paused = false;
+        FrameLoop.Paused = false;
         RunLed.Fill = new SolidColorBrush(Color.FromRgb(0x3D, 0xD6, 0x4C));
         RunStateText.Text = "RUN";
-        _cts = new CancellationTokenSource();
-        var token = _cts.Token;
-        _frameTask = Task.Run(async () =>
-        {
-            // Pace at the core's TV rate (49.86 Hz PAL / 59.92 Hz NTSC): the POKEY
-            // audio renderer is calibrated to it, so a slower loop starves the audio
-            // ring (crackle) and a faster one drifts. Task.Delay can't hold a 16.7 ms
-            // period on the default Windows timer (15.6 ms), so raise the timer
-            // resolution, sleep most of the period, then spin to the deadline.
-            timeBeginPeriod(1);
-            try
+        var display = _display!;
+        int w = EmulatorNetCore.FramebufferWidth, h = EmulatorNetCore.FramebufferHeight, stride = EmulatorNetCore.FramebufferStride;
+        // Callbacks fire on the loop thread; all UI updates hop back via the dispatcher.
+        FrameLoop.Start(
+            present: buf => Dispatcher.UIThread.Post(() =>
             {
-                long period = (long)(Stopwatch.Frequency / A800Native.a800_frames_per_second());
-                var sw = Stopwatch.StartNew();
-                long next = 0;
-                int fpsFrames = 0; long fpsMark = 0;
-                while (!token.IsCancellationRequested)
-                {
-                    if (_paused)
-                    {
-                        try { await Task.Delay(25, token); }
-                        catch (OperationCanceledException) { break; }
-                        continue;
-                    }
-                    A800Native.a800_step();
-                    // Physical gamepads -> Atari ports: stick N ->
-                    // port N; the core applies block-opposite/autofire/multijoy.
-                    if (OperatingSystem.IsWindows())
-                    {
-                        // Physical gamepads -> Atari ports (mapping set in Joystick dialog).
-                        int gs0 = SettingsService.Current.JoyPort0Stick;
-                        int gs1 = SettingsService.Current.JoyPort1Stick;
-                        A800Native.a800_set_joystick(0, gs0 < 0 ? (byte)0xFF : Gamepad.ReadMask(gs0));
-                        A800Native.a800_set_joystick(1, gs1 < 0 ? (byte)0xFF : Gamepad.ReadMask(gs1));
-                    }
-                    // Mouse capture: the OS cursor's offset from the screen centre
-                    // is this frame's movement (re-centred below).
-                    if (_mouseCaptured) PollMouseCapture();
-                    // fps counter for the status bar indicators
-                    fpsFrames++;
-                    if (sw.ElapsedTicks - fpsMark >= Stopwatch.Frequency)
-                    {
-                        fpsMark = sw.ElapsedTicks;
-                        int fps = fpsFrames;
-                        fpsFrames = 0;
-                        Dispatcher.UIThread.Post(() => FpsText.Text = $"{fps} fps");
-                    }
-                    // drive activity + sector counters for the status bar
-                    if (fpsFrames % 8 == 0)
-                    {
-                        int leds = 0;
-                        for (int d = 0; d < 8; d++)
-                            if (A800Native.a800_drive_active(d) != 0) leds |= 1 << d;
-                        ulong secR = A800Native.a800_sectors_read();
-                        ulong secW = A800Native.a800_sectors_written();
-                        Dispatcher.UIThread.Post(() => UpdateDriveIndicators(leds, secR, secW));
-                    }
-                    // Marshal the native BGRA framebuffer into a managed buffer, then
-                    // push the pixels + a repaint onto the UI thread.
-                    int len = _stride * _height;
-                    var buf = new byte[len];
-                    if (_fbPtr != IntPtr.Zero)
-                        Marshal.Copy(_fbPtr, buf, 0, len);
-                    Dispatcher.UIThread.Post(() =>
-                    {
-                        BlitFrame(buf);
-                        ScreenImage.InvalidateVisual();
-                        ScreenShader.PushFrame(buf, _width, _height, _stride); // no-op while the shader is off
-                    });
-                    if (_fullSpeed) { next = sw.ElapsedTicks; continue; }
-                    next += period;
-                    long remain = next - sw.ElapsedTicks;
-                    if (remain <= 0) { next = sw.ElapsedTicks + period; continue; } // resync after a stall
-                    int ms = (int)(remain * 1000 / Stopwatch.Frequency) - 2;
-                    if (ms > 0)
-                    {
-                        try { await Task.Delay(ms, token); }
-                        catch (OperationCanceledException) { break; }
-                    }
-                    while (sw.ElapsedTicks < next && !token.IsCancellationRequested)
-                        Thread.SpinWait(128);
-                }
-            }
-            finally { timeEndPeriod(1); }
-        }, token);
+                display.Blit(buf);
+                ScreenImage.InvalidateVisual();
+                ScreenShader.PushFrame(buf, w, h, stride); // no-op while the shader is off
+            }),
+            onFps: fps => Dispatcher.UIThread.Post(() => FpsText.Text = $"{fps} fps"),
+            onDriveActivity: (mask, secR, secW) => Dispatcher.UIThread.Post(() => UpdateDriveIndicators(mask, secR, secW)),
+            afterStep: () => { if (MouseCapture.Captured) MouseCapture.Poll(); });
     }
 
     private void StopFrameLoop()
@@ -893,191 +751,65 @@ public partial class MainWindow : Window, ICommand
         RunLed.Fill = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x55));
         RunStateText.Text = "STOP";
         FpsText.Text = "";
-        _cts?.Cancel();
-        try { _frameTask?.Wait(500); } catch { /* task cancelled */ }
-        _cts = null;
-        _frameTask = null;
+        FrameLoop.Stop();
     }
 
-    private void CopyFrameToBitmap()
-    {
-        if (_bitmap == null || _fbPtr == IntPtr.Zero) return;
-        int len = _stride * _height;
-        var buf = new byte[len];
-        Marshal.Copy(_fbPtr, buf, 0, len);
-        BlitFrame(buf);
-    }
-
-    /// <summary>Locks the WriteableBitmap framebuffer and copies a BGRA buffer
-    /// into it. Avalonia 12 removed <c>WritePixels</c>; <c>Lock()</c> +
-    /// <see cref="Marshal.Copy(byte[],int,IntPtr,int)"/> is the write path.
-    /// Handles a stride mismatch (Avalonia may pad rows) by copying row-by-row.</summary>
-    private void BlitFrame(byte[] buf)
-    {
-        if (_bitmap == null) return;
-        using var fb = _bitmap.Lock();
-        if (_stride == fb.RowBytes)
-            Marshal.Copy(buf, 0, fb.Address, fb.RowBytes * _height);
-        else
-            for (int y = 0; y < _height; y++)
-                Marshal.Copy(buf, y * _stride, fb.Address + y * fb.RowBytes, _width * 4);
-    }
-
-    private void OnKeyDown(object? sender, KeyEventArgs e) => SendKey(e.Key, e.KeyModifiers, true);
-    private void OnKeyUp(object? sender, KeyEventArgs e) => SendKey(e.Key, e.KeyModifiers, false);
+    private void OnKeyDown(object? sender, KeyEventArgs e) => KeyboardInput.SendKey(e.Key, e.KeyModifiers, true);
+    private void OnKeyUp(object? sender, KeyEventArgs e) => KeyboardInput.SendKey(e.Key, e.KeyModifiers, false);
 
     private void OnKeyDownTunnel(object? sender, KeyEventArgs e)
     {
-        if (!_initialized) return;
-        // When a menu (header or open submenu) holds focus its keys belong to the host menu.
-        if (this.FocusManager.GetFocusedElement() is MenuItem) return;
-        var (key, mods) = (e.Key, e.KeyModifiers);
-        if (mods.HasFlag(KeyModifiers.Alt)) return; // menu accelerators (Alt+F, Alt+F10)
-        if (HK.IsHotkey(key, mods)) return;
-        // Console keys steal F1-F3 from the ATASCII table (matches Win+ behaviour);
-        // release rides on the non-tunnelled KeyUp -> SendKey(down: false).
-        int consol = key switch { Key.F1 => 4, Key.F2 => 2, Key.F3 => 1, _ => 0 };
-        if (consol != 0)
-        {
-            A800Native.a800_consol(consol, true);
-            e.Handled = true;
-            return;
-        }
-        int code = AtariKeyMap.ToAtariScancode(key, mods, out bool viaTemplate);
-        if (code < 0) return;
-        _lastPhysicalCode = code; // lets OnTextInputTunnel skip the duplicate character
-        _templateHandledStroke = viaTemplate; // template key: TextInput must not re-type it
-        A800Native.a800_key(code, true);
-        e.Handled = true; // do not let Menu treat arrows as focus navigation
+        if (KeyboardInput.HandleKeyDown(e.Key, e.KeyModifiers))
+            e.Handled = true; // do not let Menu treat arrows as focus navigation
     }
-
-    private int _lastPhysicalCode = -1;
-    private bool _templateHandledStroke;
 
     private void OnTextInputTunnel(object? sender, Avalonia.Input.TextInputEventArgs e)
     {
-        if (!_initialized || e.Text == null) return;
-        if (_templateHandledStroke) { e.Handled = true; return; }
-        if (this.FocusManager.GetFocusedElement() is MenuItem) return;
-        foreach (var ch in e.Text)
-        {
-            int code = AtariKeyMap.FromChar(ch);
-            if (code < 0 || code == _lastPhysicalCode) continue; // already injected via KeyDown
-            A800Native.a800_key(code, true);
-            A800Native.a800_key(code, false);
-            e.Handled = true;
-        }
+        if (e.Text == null) return;
+        bool menuHasFocus = this.FocusManager.GetFocusedElement() is MenuItem;
+        if (KeyboardInput.HandleTextInput(e.Text, menuHasFocus)) e.Handled = true;
     }
 
-    private void SendKey(Key key, KeyModifiers mods, bool down)
-    {
-        if (!down) { _lastPhysicalCode = -1; _templateHandledStroke = false; } // TextInput for this keystroke is done
-        if (!_initialized) return;
-        if (HK.IsHotkey(key, mods)) return; // host hotkey — keep it out of the emulated Atari keyboard
-        // Atari console keys (OPTION/SELECT/START) are not ATASCII — they drive the CONSOL register.
-        int consol = key switch
-        {
-            Key.F1 => 4, // INPUT_CONSOL_OPTION
-            Key.F2 => 2, // INPUT_CONSOL_SELECT
-            Key.F3 => 1, // INPUT_CONSOL_START
-            _ => 0,
-        };
-        if (consol != 0)
-        {
-            A800Native.a800_consol(consol, down);
-            return;
-        }
-        int scancode = AtariKeyMap.ToAtariScancode(key, mods);
-        if (scancode >= 0)
-            A800Native.a800_key(scancode, down);
-    }
-
-    // ---- Mouse capture  -------------------------------
-
-    private bool _mouseCaptured;
-    private PixelPoint _cursorRestorePos;
-    private PixelPoint _mouseCenter; // screen-image centre, physical pixels
-    // Fallback when the OS gives no pointer warp (Wayland): relative Avalonia deltas.
-    // shortcut: no re-centring, motion clamps at the window edge; upgrade to raw-input
-    // portals when Avalonia exposes pointer warp everywhere.
-    private bool _deltaMode;
-    private Point _relLast;
-    private bool _relHasLast;
-    private int _relDx, _relDy;
+    // ---- Mouse capture (state lives in Emulator/MouseCapture) -------
 
     private void ToggleMouseCapture()
     {
-        if (!_initialized) return;
-        if (_cts == null)
+        if (!EmulatorNetCore.IsInitialized) return;
+        if (!FrameLoop.IsRunning)
         {
             StatusText.Text = "Start the machine before capturing the mouse";
             return;
         }
-        if (A800Native.a800_get_mouse_mode() == 0)
+        if (EmulatorNetCore.MouseMode == 0)
         {
             StatusText.Text = "Mouse device is off - choose one in Options > Mouse...";
             return;
         }
-        SetMouseCaptured(!_mouseCaptured);
+        SetMouseCaptured(!MouseCapture.Captured);
     }
 
     private void SetMouseCaptured(bool on)
     {
-        if (_mouseCaptured == on) return;
-        if (on && (!_initialized || _cts == null)) return;
-        _mouseCaptured = on;
-        // Core-side gate: input.c drops all mouse state without IS_CAPTURE_MOUSE.
-        A800Native.a800_set_mouse_capture(on ? 1 : 0);
-        ScreenImage.Cursor = on ? new Avalonia.Input.Cursor(StandardCursorType.None) : Cursor.Default;
-        _deltaMode = false; _relHasLast = false; _relDx = _relDy = 0;
-        if (on)
-        {
-            TrackMouseCenter();
-            if (PointerWarp.Available)
-            {
-                PointerWarp.TryGetPos(out int rx, out int ry);
-                _cursorRestorePos = new PixelPoint(rx, ry);
-                PointerWarp.Warp(_mouseCenter.X, _mouseCenter.Y);
-            }
-            else _deltaMode = true; // Wayland etc. — Avalonia relative motion instead
-        }
-        else
-        {
-            A800Native.a800_mouse_button(0, 0);
-            A800Native.a800_mouse_button(1, 0);
-            // no pointer capture in Avalonia 12 — delta mode tracks while the pointer is
-            // over the window; motion clamps at the edge (see _deltaMode shortcut note)
-            if (PointerWarp.Available)
-                PointerWarp.Warp(_cursorRestorePos.X, _cursorRestorePos.Y);
-        }
-        StatusText.Text = on
-            ? _deltaMode ? "Mouse captured (relative mode) - F12 releases" : "Mouse captured - F12 releases"
-            : "Mouse released";
+        if (on && (!EmulatorNetCore.IsInitialized || !FrameLoop.IsRunning)) return;
+        string msg = MouseCapture.Set(on, ScreenCenter());
+        if (msg.Length == 0) return; // nothing changed
+        ScreenImage.Cursor = MouseCapture.Captured
+            ? new Avalonia.Input.Cursor(StandardCursorType.None) : Cursor.Default;
+        StatusText.Text = msg;
     }
 
     /// <summary>Screen-image centre in physical screen pixels (UI thread only).</summary>
-    private void TrackMouseCenter()
-        => _mouseCenter = ScreenImage.PointToScreen(new Point(ScreenImage.Bounds.Width / 2, ScreenImage.Bounds.Height / 2));
+    private PixelPoint ScreenCenter()
+        => ScreenImage.PointToScreen(new Point(ScreenImage.Bounds.Width / 2, ScreenImage.Bounds.Height / 2));
 
-    /// <summary>Frame-loop half of the capture trick: whatever offset the OS
-    /// cursor has from the centre is the movement of this frame; re-centre after.</summary>
-    private void PollMouseCapture()
+    /// <summary>Alt-Tab / focus loss: release a live capture without touching the cursor.
+    /// (Deactivated fires even when nothing was captured; MouseCapture.Set is a no-op then.)</summary>
+    private void ReleaseMouseCapture()
     {
-        if (_deltaMode)
-        {
-            int ddx = _relDx, ddy = _relDy;
-            _relDx = _relDy = 0;
-            if (ddx != 0 || ddy != 0) A800Native.a800_mouse_move(ddx, ddy);
-            return;
-        }
-        if (!PointerWarp.TryGetPos(out var px, out var py)) return;
-        int dx = px - _mouseCenter.X;
-        int dy = py - _mouseCenter.Y;
-        if (dx != 0 || dy != 0)
-        {
-            A800Native.a800_mouse_move(dx, dy);
-            PointerWarp.Warp(_mouseCenter.X, _mouseCenter.Y);
-        }
+        if (!MouseCapture.Captured) return;
+        string msg = MouseCapture.Set(false);
+        ScreenImage.Cursor = Cursor.Default;
+        if (msg.Length > 0) StatusText.Text = msg;
     }
 
     private void OnScreenPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -1093,29 +825,23 @@ public partial class MainWindow : Window, ICommand
     /// captured (state-sync, not edge — press and release both land here).</summary>
     private void ScreenMouseButton(PointerEventArgs e)
     {
-        if (!_mouseCaptured) return;
+        if (!MouseCapture.Captured) return;
         var p = e.GetCurrentPoint(ScreenImage).Properties;
-        A800Native.a800_mouse_button(0, p.IsLeftButtonPressed ? 1 : 0);
-        A800Native.a800_mouse_button(1, p.IsRightButtonPressed ? 1 : 0);
+        MouseCapture.SyncButtons(p.IsLeftButtonPressed, p.IsRightButtonPressed);
         e.Handled = true;
     }
 
     private void OnPointerMovedDeltaTunnel(object? sender, PointerEventArgs e)
     {
-        if (!_mouseCaptured || !_deltaMode) return;
-        var pos = e.GetPosition(ScreenImage);
-        if (_relHasLast) { _relDx += (int)(pos.X - _relLast.X); _relDy += (int)(pos.Y - _relLast.Y); }
-        _relLast = pos; _relHasLast = true;
+        if (!MouseCapture.Captured || !MouseCapture.DeltaMode) return;
+        MouseCapture.AccumulateDelta(e.GetPosition(ScreenImage));
     }
 
     private void OnScreenPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (!_mouseCaptured) return;
-        if (!_deltaMode)
-        {
-            // Window may have moved/resized between frames — keep the centre fresh.
-            TrackMouseCenter();
-        }
+        if (!MouseCapture.Captured) return;
+        if (!MouseCapture.DeltaMode)
+            MouseCapture.UpdateCenter(ScreenCenter()); // window may have moved/resized — keep the centre fresh
     }
 
     // ---- Settings persistence, hotkeys, indicators, screenshot ------
@@ -1140,73 +866,14 @@ public partial class MainWindow : Window, ICommand
         SettingsService.Save();
     }
 
-    /// <summary>Push persisted settings into the freshly-initialised core. On a
-    /// fresh install they were just seeded from the core's defaults, so this is a no-op there.</summary>
-    private void ApplySettingsToCore()
-    {
-        var s = SettingsService.Current;
-        A800Native.a800_set_machine_type(s.MachineType);
-        A800Native.a800_set_tv_mode(s.TvMode);
-        A800Native.a800_set_memory_size(s.MemorySize);
-        for (int k = 0; k < 5; k++)
-            if (!string.IsNullOrEmpty(s.RomPaths[k])) A800Native.a800_set_rom_path(k, s.RomPaths[k]);
-
-        A800Native.a800_set_sound_enabled(s.SoundEnabled);
-        A800Native.a800_set_sound_muted(s.SoundMuted);
-        A800Native.a800_set_sound_volume(s.SoundVolume);
-        A800Native.a800_set_sound_rate(s.SoundRate);
-        A800Native.a800_set_sound_stereo(s.SoundStereo);
-        A800Native.a800_set_sound_digitized(s.SoundDigitized);
-
-        for (int p = 0; p < 4; p++) A800Native.a800_set_joy_autofire(p, s.JoyAutofire[p]);
-        A800Native.a800_set_joy_block_opposite(s.JoyBlockOpposite);
-        A800Native.a800_set_joy_multijoy(s.JoyMultijoy);
-        A800Native.a800_set_joy_5200_calib(s.Joy5200Min, s.Joy5200Center, s.Joy5200Max);
-        A800Native.a800_set_mouse(Math.Clamp(s.MousePort, 0, 3), Math.Clamp(s.MouseMode, 0, 9));
-        A800Native.a800_set_mouse_speed(Math.Clamp(s.MouseSpeed, 1, 10));
-
-        AtariKeyMap.ArrowMode = (AtariKeyMap.ArrowKeyMode)s.ArrowMode;
-        KeyboardTemplateService.Apply(s.KeyboardTemplateFile, s.UseKeyboardTemplate);
-    }
-
-    /// <summary>Copy the core-owned state (machine/sound/joystick/ROM/preset/
-    /// arrow mode) into the settings model — used to seed defaults on a fresh
-    /// install and to persist menu changes made outside the dialogs.</summary>
-    internal void SyncToSettings()
-    {
-        if (!_initialized) return;
-        var s = SettingsService.Current;
-        s.MachineType = A800Native.a800_get_machine_type();
-        s.TvMode = A800Native.a800_get_tv_mode();
-        s.MemorySize = A800Native.a800_get_memory_size();
-        for (int k = 0; k < 5; k++) s.RomPaths[k] = A800Native.a800_get_rom_path(k);
-        s.SoundEnabled = A800Native.a800_get_sound_enabled();
-        s.SoundMuted = A800Native.a800_get_sound_muted();
-        s.SoundVolume = A800Native.a800_get_sound_volume();
-        s.SoundRate = A800Native.a800_get_sound_rate();
-        s.SoundStereo = A800Native.a800_get_sound_stereo();
-        s.SoundDigitized = A800Native.a800_get_sound_digitized();
-        for (int p = 0; p < 4; p++) s.JoyAutofire[p] = A800Native.a800_get_joy_autofire(p);
-        s.JoyBlockOpposite = A800Native.a800_get_joy_block_opposite();
-        s.JoyMultijoy = A800Native.a800_get_joy_multijoy();
-        s.Joy5200Min = A800Native.a800_get_joy_5200_min();
-        s.Joy5200Center = A800Native.a800_get_joy_5200_center();
-        s.Joy5200Max = A800Native.a800_get_joy_5200_max();
-        s.MouseMode = A800Native.a800_get_mouse_mode();
-        s.MousePort = A800Native.a800_get_mouse_port();
-        s.MouseSpeed = A800Native.a800_get_mouse_speed();
-        s.PalettePreset = A800Native.a800_get_palette_preset();
-        s.ArrowMode = (int)AtariKeyMap.ArrowMode;
-    }
-
     /// <summary>Restore the display options that live outside the core
     /// (stretch/interpolation) plus the colour controls (no core getters).
     /// Safe only after a800_init (the colour calls reach the core).</summary>
     private void ApplyDisplaySettings()
     {
         var s = SettingsService.Current;
-        A800Native.a800_set_palette_preset(Math.Clamp(s.PalettePreset, 0, 2));
-        A800Native.a800_set_colours(s.ColourSaturation, s.ColourContrast, s.ColourBrightness, s.ColourGamma);
+        EmulatorNetCore.PalettePreset = Math.Clamp(s.PalettePreset, 0, 2);
+        EmulatorNetCore.SetColours(s.ColourSaturation, s.ColourContrast, s.ColourBrightness, s.ColourGamma);
         SetScreenStretch(s.StretchMode switch
         { 1 => Stretch.Fill, 2 => Stretch.UniformToFill, _ => Stretch.Uniform });
         ApplyScreenEffect(s.ScreenEffect
@@ -1218,9 +885,9 @@ public partial class MainWindow : Window, ICommand
     /// ID_ATARI_WARMSTART / ID_ATARI_COLDSTART from the old accelerator table.</summary>
     private void Reboot(bool cold)
     {
-        if (!_initialized) return;
+        if (!EmulatorNetCore.IsInitialized) return;
         StopFrameLoop();
-        int rc = A800Native.a800_start(coldstart: cold);
+        int rc = EmulatorNetCore.Start(coldstart: cold);
         if (rc != 0)
         {
             StartButton.IsEnabled = true;
@@ -1234,28 +901,15 @@ public partial class MainWindow : Window, ICommand
         StatusText.Text = cold ? "Cold start" : "Warm start";
     }
 
-    /// <summary>F10 screenshot via a800_debug_save_screenshot (core PNG writer).</summary>
+    /// <summary>F10 screenshot via the core PNG writer (path choice lives in EmulatorNetCore).</summary>
     private void DoScreenshot()
     {
-        if (!_initialized) return;
-        var s = SettingsService.Current;
-        var dir = string.IsNullOrEmpty(s.LastScreenshotDir)
-            ? Path.Combine(AppContext.BaseDirectory, "Screenshots") : s.LastScreenshotDir;
-        string path;
-        try
+        if (!EmulatorNetCore.TrySaveScreenshot(out string path))
         {
-            Directory.CreateDirectory(dir);
-            path = Path.Combine(dir, $"atari800_{DateTime.Now:yyyyMMdd_HHmmss}.png");
+            StatusText.Text = path; // failure message from the core layer
+            return;
         }
-        catch { StatusText.Text = "Screenshot: cannot prepare the folder"; return; }
-        int rc = A800Native.a800_debug_save_screenshot(path);
-        if (rc != 0)
-        {
-            s.LastScreenshotDir = dir;
-            SettingsService.Save();
-            StatusText.Text = $"Screenshot saved: {path}";
-        }
-        else StatusText.Text = "Screenshot failed";
+        StatusText.Text = $"Screenshot saved: {path}";
     }
 
     private void ApplyIndicators()
@@ -1358,10 +1012,10 @@ public partial class MainWindow : Window, ICommand
         switch (command)
         {
             case null: return;
-            case "siopatch": if (_initialized) ToggleSioPatch(); return;
-            case "collisions": if (_initialized) ToggleCollisions(); return;
+            case "siopatch": if (EmulatorNetCore.IsInitialized) TogglePatch(() => EmulatorNetCore.SioPatch, v => EmulatorNetCore.SioPatch = v, "SIO patch"); return;
+            case "collisions": if (EmulatorNetCore.IsInitialized) TogglePatch(() => EmulatorNetCore.CollisionsEnabled, v => EmulatorNetCore.CollisionsEnabled = v, "Collisions"); UpdateCoreOptionChecks(); return;
             case "pause": TogglePause(); return;
-            case "fullspeed": SetFullSpeed(!_fullSpeed); return;
+            case "fullspeed": SetFullSpeed(!FrameLoop.FullSpeed); return;
             case "warmstart": Reboot(cold: false); return;
             case "coldstart": Reboot(cold: true); return;
             case "screenshot": DoScreenshot(); return;
@@ -1397,7 +1051,7 @@ public partial class MainWindow : Window, ICommand
     {
         StopFrameLoop();
         // Persist core-owned settings + the window geometry.
-        SyncToSettings();
+        EmulatorNetCore.SyncToSettings();
         var s = SettingsService.Current;
         if (WindowState == Avalonia.Controls.WindowState.Normal)
         {
@@ -1410,33 +1064,9 @@ public partial class MainWindow : Window, ICommand
         else s.WindowMaximized = true; // keep the last normal bounds untouched
 
         // Remember the Disk drives.. / Hard disks.. configuration for the next run.
-        if (_initialized)
-        {
-            var paths = new string[8];
-            var ros = new bool[8];
-            for (int d = 0; d < 8; d++)
-            {
-                int drvSt = A800Native.a800_get_drive_status(d); // 2 RO / 3 RW = mounted
-                paths[d] = drvSt is 2 or 3 ? A800Native.GetDriveFilename(d) : "";
-                ros[d] = drvSt == 2;
-            }
-            s.DiskPaths = paths;
-            s.DiskReadOnly = ros;
-            var hdirs = new string[4];
-            for (int i = 0; i < 4; i++) hdirs[i] = A800Native.GetHDir(i); // "Off"/"" = empty slot
-            s.HddDirs = hdirs;
-            s.HddReadOnly = A800Native.a800_get_h_read_only() != 0;
-            s.HddPatch = A800Native.a800_get_h_patch();
-            s.TapeFile = A800Native.a800_tape_present() != 0 ? A800Native.GetTapeName() : "";
-            s.CartType = A800Native.a800_cart_type();
-            if (s.CartType == 0) s.CartFile = ""; // detach won otherwise
-        }
+        EmulatorNetCore.PersistSession();
         SettingsService.Save();
-        if (_initialized)
-        {
-            A800Native.a800_shutdown();
-            _initialized = false;
-        }
+        EmulatorNetCore.Shutdown();
     }
 
     private static string? FindRomDir()

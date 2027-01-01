@@ -1,6 +1,6 @@
 using Avalonia.Input;
 
-namespace Atari800.NET.Native;
+namespace Atari800.NET.Emulator.Native;
 
 /// <summary>
 /// Maps Avalonia <see cref="Key"/> values + <see cref="KeyModifiers"/> to the

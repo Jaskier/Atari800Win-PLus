@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-namespace Atari800.NET.Native;
+namespace Atari800.NET.Emulator.Native;
 
 /// <summary>Win32 cursor helpers for mouse capture: the OS pointer is held
 /// centred over the emulated screen each frame, so its offset from the centre

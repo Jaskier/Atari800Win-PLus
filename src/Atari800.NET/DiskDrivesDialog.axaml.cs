@@ -1,12 +1,12 @@
 using System;
 using System.IO;
+using Atari800.NET.Emulator.Native;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Atari800.NET.Native;
 
 namespace Atari800.NET;
 

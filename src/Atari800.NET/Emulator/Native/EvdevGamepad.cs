@@ -4,7 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-namespace Atari800.NET.Native;
+namespace Atari800.NET.Emulator.Native;
 
 /// <summary>
 /// Linux gamepad source via evdev (/dev/input/event*). Produces the same

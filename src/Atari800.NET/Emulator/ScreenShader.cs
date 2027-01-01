@@ -2,12 +2,12 @@ using System;
 using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Rendering.Composition;
 using Avalonia.Media;
+using Avalonia.Rendering.Composition;
 using Avalonia.Skia;
 using SkiaSharp;
 
-namespace Atari800.NET;
+namespace Atari800.NET.Emulator;
 
 /// <summary>
 /// Draws the emulator framebuffer through a GPU fragment shader (Skia runtime

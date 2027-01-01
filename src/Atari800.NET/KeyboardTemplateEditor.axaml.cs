@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Linq;
+using Atari800.NET.Emulator;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;

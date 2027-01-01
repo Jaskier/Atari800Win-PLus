@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 
-namespace Atari800.NET;
+namespace Atari800.NET.Emulator;
 
 /// <summary>
 /// Persisted application settings — the .NET replacement for the old app's
