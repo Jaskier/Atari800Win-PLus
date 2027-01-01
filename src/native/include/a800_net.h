@@ -171,6 +171,18 @@ A800_API void a800_set_colours(double saturation, double contrast,
 /* Restore the default palette for the current TV system + Colours_Update(). */
 A800_API void a800_reset_colours(void);
 
+/* Faza 5: ANTIC artifacting mode 0..4 (0 = off), live-switchable
+   (ANTIC_UpdateArtifacting is called by the setter). */
+A800_API int  a800_get_artif_mode(void);
+A800_API void a800_set_artif_mode(int mode);
+/* Palette black/white levels (0..255; BT.601 advises 16/235, core default 0/255). */
+A800_API void a800_get_palette_levels(int *black, int *white);
+A800_API void a800_set_palette_levels(int black, int white);
+/* External .act palette (768-byte RGB): load returns 1 on success; unload
+   restores the built-in palette. Both are no-ops before the first boot. */
+A800_API int  a800_load_palette(const char *path);
+A800_API void a800_unload_palette(void);
+
 /* SIO speedup patch (old F11), H: hard-disk / P: printer / R: TCP/IP device
    patches, Disable BASIC and the GTIA collision master switch. Patches apply
    live (ESC_UpdatePatches); Disable BASIC needs a reboot to fully take hold. */

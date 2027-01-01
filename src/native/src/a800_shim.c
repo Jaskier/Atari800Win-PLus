@@ -38,6 +38,9 @@ File    : a800_shim.c
 #include "cfg.h"          /* CFG_*_filename decls + CFG_MatchTextParameter   */
 #include "esc.h"           /* ESC_enable_sio_patch + ESC_UpdatePatches        */
 #include "devices.h"       /* Devices_enable_{h,p,r}_patch                    */
+#include "antic.h"          /* ANTIC_artif_mode + ANTIC_UpdateArtifacting      */
+#include "colours.h"        /* Colours_setup levels + Colours_external         */
+#include "colours_external.h" /* COLOURS_EXTERNAL_ReadFilename/Remove (.act)  */
 #include "sio.h"           /* SIO_Dismount, SIO_drive_status, SIO_filename     */
 #include "cassette.h"      /* CASSETTE_* (tape)                          */
 #include "cartridge.h"     /* CARTRIDGE_* (cartridge type dialog)        */
@@ -639,11 +642,137 @@ void a800_shutdown(void)
     }
 }
 
-/* Debug helper: dump the core's own screenshot (proven correct orientation,
-   written straight from Screen_atari memory order) for framebuffer tests. */
+/* --- Minimal paletted PNG writer ------------------------------------------
+   libpng is disabled in include/config.h, so the core's Screen_SaveScreenshot()
+   returned FALSE for every .png name and F10 / Print Screen silently wrote
+   nothing. This writer uses STORED deflate blocks (no zlib, no libpng): the
+   files are ~81 KB uncompressed, which is fine for screenshots.
+   Pixel source mirrors Screen_SaveScreenshot()'s non-interlaced path:
+   one byte per pixel at Screen_atari + ATARI_LEFT_MARGIN, stride Screen_WIDTH. */
+#define PNG_W      336  /* ATARI_VISIBLE_WIDTH (macro private to screen.c) */
+#define PNG_H      240  /* Screen_HEIGHT                                   */
+#define PNG_MARGIN 24   /* ATARI_LEFT_MARGIN (macro private to screen.c)   */
+#define PNG_STRIDE 384  /* Screen_WIDTH                                    */
+
+static unsigned long png_crc_upd(unsigned long c, const unsigned char *p, size_t n)
+{
+    static unsigned long tab[256];
+    static int init = 0;
+    size_t i;
+    if (!init) {
+        unsigned long k;
+        int j;
+        for (k = 0; k < 256; k++) {
+            unsigned long v = k;
+            for (j = 0; j < 8; j++)
+                v = (v & 1) ? (0xEDB88320u ^ (v >> 1)) : (v >> 1);
+            tab[k] = v;
+        }
+        init = 1;
+    }
+    for (i = 0; i < n; i++)
+        c = tab[(c ^ p[i]) & 0xFFu] ^ (c >> 8);
+    return c;
+}
+
+static void png_put_be32(unsigned char *p, unsigned long v)
+{
+    p[0] = (unsigned char)(v >> 24); p[1] = (unsigned char)(v >> 16);
+    p[2] = (unsigned char)(v >> 8);  p[3] = (unsigned char)v;
+}
+
+static void png_chunk(FILE *fp, const char *type, const unsigned char *data, unsigned long len)
+{
+    unsigned char head[8], tail[4];
+    unsigned long c;
+    png_put_be32(head, len);
+    memcpy(head + 4, type, 4);
+    fwrite(head, 1, 8, fp);
+    c = png_crc_upd(0xFFFFFFFFu, head + 4, 4);
+    if (len) {
+        fwrite(data, 1, len, fp);
+        c = png_crc_upd(c, data, len);
+    }
+    png_put_be32(tail, c ^ 0xFFFFFFFFu);
+    fwrite(tail, 1, 4, fp);
+}
+
+static int png_write_screen(FILE *fp)
+{
+    static unsigned char rawbuf[PNG_H * (PNG_W + 1)];
+    static unsigned char stream[2 + 2 * 5 + PNG_H * (PNG_W + 1) + 4];
+    static unsigned char plte[256 * 3];
+    static const unsigned char sig[8] = { 137, 80, 78, 71, 13, 10, 26, 10 };
+    unsigned char ihdr[13];
+    const unsigned char *src = (const unsigned char *)Screen_atari + PNG_MARGIN;
+    unsigned long a = 1, b = 0, adler;
+    size_t rawlen = PNG_H * (PNG_W + 1), pos, remaining;
+    const unsigned char *p;
+    int i, y;
+
+    for (y = 0; y < PNG_H; y++) {          /* filter-0 rows, drop overscan */
+        rawbuf[y * (PNG_W + 1)] = 0;
+        memcpy(rawbuf + y * (PNG_W + 1) + 1, src + (size_t)y * PNG_STRIDE, PNG_W);
+    }
+    for (i = 0; i < (int)rawlen; i++) {    /* adler32 over the raw stream   */
+        a = (a + rawbuf[i]) % 65521u;
+        b = (b + a) % 65521u;
+    }
+    adler = (b << 16) | a;
+
+    fwrite(sig, 1, 8, fp);
+    png_put_be32(ihdr,      PNG_W);
+    png_put_be32(ihdr + 4,  PNG_H);
+    ihdr[8] = 8;   /* bit depth            */
+    ihdr[9] = 3;   /* color type: palette  */
+    ihdr[10] = ihdr[11] = ihdr[12] = 0;
+    png_chunk(fp, "IHDR", ihdr, 13);
+    for (i = 0; i < 256; i++) {
+        plte[i * 3    ] = Colours_GetR(i);
+        plte[i * 3 + 1] = Colours_GetG(i);
+        plte[i * 3 + 2] = Colours_GetB(i);
+    }
+    png_chunk(fp, "PLTE", plte, 256 * 3);
+
+    stream[0] = 0x78; stream[1] = 0x01;    /* zlib header, no preset dict   */
+    pos = 2;
+    p = rawbuf;
+    remaining = rawlen;
+    while (remaining) {                     /* STORED deflate blocks        */
+        unsigned len16 = (remaining > 65535u) ? 65535u : (unsigned)remaining;
+        int last = (len16 == remaining);
+        stream[pos++] = (unsigned char)(last ? 1 : 0);   /* BFINAL, BTYPE=00 */
+        stream[pos++] = (unsigned char)(len16 & 0xFF);
+        stream[pos++] = (unsigned char)(len16 >> 8);
+        stream[pos++] = (unsigned char)((~len16) & 0xFF);
+        stream[pos++] = (unsigned char)((~len16) >> 8);
+        memcpy(stream + pos, p, len16);
+        pos += len16; p += len16; remaining -= len16;
+    }
+    png_put_be32(stream + pos, adler);
+    pos += 4;
+    png_chunk(fp, "IDAT", stream, (unsigned long)pos);
+    png_chunk(fp, "IEND", NULL, 0);
+    return ferror(fp) == 0;
+}
+
+/* Save a screenshot as PNG straight from the core framebuffer (see writer
+   above); also used by F10 and Print Screen from the .NET front end. */
 A800_API int a800_debug_save_screenshot(const char *filename)
 {
-    return Screen_SaveScreenshot(filename, 0);
+    FILE *fp;
+    if (filename == NULL || Screen_atari == NULL)
+        return 0;
+    fp = fopen(filename, "wb");
+    if (fp == NULL)
+        return 0;
+    if (!png_write_screen(fp)) {
+        fclose(fp);
+        remove(filename);   /* never leave a half-written PNG behind */
+        return 0;
+    }
+    fclose(fp);
+    return 1;
 }
 
 int a800_debug_key_code(void)
@@ -950,6 +1079,52 @@ void a800_reset_colours(void)
 {
     if (Colours_setup == NULL) return;
     Colours_RestoreDefaults();
+    Colours_Update();
+}
+
+/* ---- Faza 5: artifacting + palette levels / external .act ---------------
+   ANTIC_artif_mode 0..4 (0 = off); the draw tables are swapped by
+   ANTIC_UpdateArtifacting(), mandatory after every change (antic.h:83). */
+int a800_get_artif_mode(void) { return ANTIC_artif_mode; }
+void a800_set_artif_mode(int mode)
+{
+    if (mode < 0 || mode > 4) mode = 0;
+    ANTIC_artif_mode = mode;
+    ANTIC_UpdateArtifacting();
+}
+
+/* Black/white level of the palette (0..255, BT.601 defaults 16/235). */
+void a800_get_palette_levels(int *black, int *white)
+{
+    if (black) *black = Colours_setup ? Colours_setup->black_level : 0;
+    if (white) *white = Colours_setup ? Colours_setup->white_level : 255;
+}
+void a800_set_palette_levels(int black, int white)
+{
+    if (Colours_setup == NULL) return;
+    if (black < 0) black = 0; if (black > 255) black = 255;
+    if (white < 0) white = 0; if (white > 255) white = 255;
+    /* White below black inverts the LUT scaling (colours_ntsc.c:149). */
+    if (white <= black) white = (black < 255) ? black + 1 : 255;
+    Colours_setup->black_level = black;
+    Colours_setup->white_level = white;
+    Colours_Update();
+}
+
+/* External .act palette (768 bytes RGB). Colours_external points at the
+   NTSC or PAL variant, set by Colours_Initialize — NULL before first boot. */
+int a800_load_palette(const char *path)
+{
+    if (path == NULL || path[0] == '\0' || Colours_external == NULL) return 0;
+    if (!COLOURS_EXTERNAL_ReadFilename(Colours_external, (char *)path)) return 0;
+    Colours_Update();
+    return 1;
+}
+
+void a800_unload_palette(void)
+{
+    if (Colours_external == NULL) return;
+    COLOURS_EXTERNAL_Remove(Colours_external);
     Colours_Update();
 }
 

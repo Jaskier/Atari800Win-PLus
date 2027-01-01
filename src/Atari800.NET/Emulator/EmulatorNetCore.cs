@@ -109,6 +109,19 @@ public static class EmulatorNetCore
     public static void SetColours(double saturation, double contrast, double brightness, double gamma)
         => A800Native.a800_set_colours(saturation, contrast, brightness, gamma);
 
+    /// <summary>ANTIC artifacting mode 0..4 (0 = off), live-switchable.</summary>
+    public static int ArtifMode
+    {
+        get => A800Native.a800_get_artif_mode();
+        set => A800Native.a800_set_artif_mode(Math.Clamp(value, 0, 4));
+    }
+
+    /// <summary>Palette black/white levels 0..255 + external .act palette.</summary>
+    public static void SetPaletteLevels(int black, int white) => A800Native.a800_set_palette_levels(black, white);
+    public static void GetPaletteLevels(out int black, out int white) => A800Native.a800_get_palette_levels(out black, out white);
+    public static bool LoadPalette(string path) => A800Native.a800_load_palette(path) != 0;
+    public static void UnloadPalette() => A800Native.a800_unload_palette();
+
     public static string? GetRomPath(int kind) => A800Native.a800_get_rom_path(kind);
     public static void SetRomPath(int kind, string path) => A800Native.a800_set_rom_path(kind, path);
 
@@ -191,11 +204,15 @@ public static class EmulatorNetCore
             path = Path.Combine(dir, $"atari800_{DateTime.Now:yyyyMMdd_HHmmss}.png");
         }
         catch { return false; }
-        if (A800Native.a800_debug_save_screenshot(path) == 0) return false;
+        if (!TrySaveScreenshotTo(path)) return false;
         s.LastScreenshotDir = dir;
         SettingsService.Save();
         return true;
     }
+
+    /// <summary>Core PNG writer to an explicit path (Print Screen uses this).</summary>
+    public static bool TrySaveScreenshotTo(string path)
+        => IsInitialized && A800Native.a800_debug_save_screenshot(path) != 0;
 
     // ---- settings ↔ core bridge -----------------------------------------------------
 
@@ -255,6 +272,10 @@ public static class EmulatorNetCore
         s.MousePort = A800Native.a800_get_mouse_port();
         s.MouseSpeed = A800Native.a800_get_mouse_speed();
         s.PalettePreset = A800Native.a800_get_palette_preset();
+        A800Native.a800_get_palette_levels(out int bl, out int wl);
+        s.PaletteBlackLevel = bl;
+        s.PaletteWhiteLevel = wl;
+        s.Artifacting = A800Native.a800_get_artif_mode();
         s.ArrowMode = (int)AtariKeyMap.ArrowMode;
     }
 

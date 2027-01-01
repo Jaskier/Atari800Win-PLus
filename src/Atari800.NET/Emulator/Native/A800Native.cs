@@ -207,6 +207,28 @@ internal static partial class A800Native
     [DllImport(Lib)]
     internal static extern void a800_reset_colours();
 
+    /// <summary>ANTIC artifacting mode 0..4 (0 = off), live-switchable.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_get_artif_mode();
+
+    [DllImport(Lib)]
+    internal static extern void a800_set_artif_mode(int mode);
+
+    /// <summary>Palette black/white levels (0..255; BT.601 advises 16/235).</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_get_palette_levels(out int black, out int white);
+
+    [DllImport(Lib)]
+    internal static extern void a800_set_palette_levels(int black, int white);
+
+    /// <summary>Load an external .act palette (768-byte RGB). 1 = OK.</summary>
+    [DllImport(Lib)]
+    internal static extern int a800_load_palette([MarshalAs(UnmanagedType.LPStr)] string path);
+
+    /// <summary>Unload the external palette, back to the built-in one.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_unload_palette();
+
     /// <summary>Attach the emulated mouse/device to an Atari port.
     /// <paramref name="mode"/>: 0=none, 9=joystick, etc. (INPUT_MOUSE_*).</summary>
     [DllImport(Lib)]

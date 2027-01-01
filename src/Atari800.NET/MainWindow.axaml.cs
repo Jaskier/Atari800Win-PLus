@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Atari800.NET.Emulator;
@@ -12,9 +14,11 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using HK = Atari800.NET.Emulator.KeyBindings;
+using Deco = Avalonia.Controls.WindowDecorations;
 
 namespace Atari800.NET;
 
@@ -50,6 +54,7 @@ public partial class MainWindow : Window, ICommand
 
         IndicatorsItem.IsChecked = st.ShowStatusIndicators;
         AskBootItem.IsChecked = st.AskBootType;
+        SyncArtifactingChecks();
         StatusIndicators.IsVisible = st.ShowStatusIndicators;
 
         FrameLoop.FullSpeed = st.FullSpeed;
@@ -737,7 +742,11 @@ public partial class MainWindow : Window, ICommand
                 ScreenImage.InvalidateVisual();
                 ScreenShader.PushFrame(buf, w, h, stride); // no-op while the shader is off
             }),
-            onFps: fps => Dispatcher.UIThread.Post(() => FpsText.Text = $"{fps} fps"),
+            onFps: fps => Dispatcher.UIThread.Post(() =>
+            {
+                FpsText.Text = $"{fps} fps";
+                if (PerfTestOverlay.IsVisible) PerfTestFps.Text = $"{fps} fps";
+            }),
             onDriveActivity: (mask, secR, secW) => Dispatcher.UIThread.Post(() => UpdateDriveIndicators(mask, secR, secW)),
             afterStep: () => { if (MouseCapture.Captured) MouseCapture.Poll(); });
     }
@@ -875,6 +884,123 @@ public partial class MainWindow : Window, ICommand
         ApplyScreenEffect(s.ScreenEffect
             ?? ((s.ScalingMode >= 0 ? s.ScalingMode : (s.Interpolation == 1 ? 1 : 0))
                 switch { 1 => "smooth", 2 => "scanlines", _ => "sharp" }));
+        // Palette levels + external .act and artifacting.
+        EmulatorNetCore.SetPaletteLevels(
+            Math.Clamp(s.PaletteBlackLevel, 0, 255), Math.Clamp(s.PaletteWhiteLevel, 0, 255));
+        if (!string.IsNullOrEmpty(s.PaletteFile)) EmulatorNetCore.LoadPalette(s.PaletteFile);
+        EmulatorNetCore.ArtifMode = s.Artifacting;
+    }
+
+    // ---- full screen -------------------------------------------------
+    private bool _fsWasMaximized;
+    private Rect _fsRestoreRect;
+    private bool _fsHasRect;
+
+    private void OnToggleFullScreenClick(object? sender, RoutedEventArgs e) => SetFullScreen(FullScreenItem.IsChecked);
+
+    private void ToggleFullScreen() => SetFullScreen(WindowState != WindowState.FullScreen);
+
+    private void SetFullScreen(bool on)
+    {
+        if (on == (WindowState == WindowState.FullScreen)) { FullScreenItem.IsChecked = on; return; }
+        if (on)
+        {
+            _fsWasMaximized = WindowState == WindowState.Maximized;
+            _fsRestoreRect = Bounds; _fsHasRect = true; // for OnClosing while in FS
+            WindowDecorations = Deco.None;
+            Topmost = true;
+            WindowState = WindowState.FullScreen;
+        }
+        else
+        {
+            WindowState = _fsWasMaximized ? WindowState.Maximized : WindowState.Normal;
+            WindowDecorations = Deco.Full;            Topmost = false;
+        }
+        // Like the old app: menu and toolbar disappear in full screen.
+        MainMenu.IsVisible = !on;
+        ToolbarPanel.IsVisible = !on;
+        FullScreenItem.IsChecked = on;
+        SetStatusText(on ? "Full screen — Alt+Enter returns to window" : "Windowed");
+    }
+
+    // ---- artifacting --------------------------------------------------
+    private static readonly string[] ArtifactingNames =
+        { "off", "blue/brown", "blue/brown 2", "GTIA artifacts", "CTIA artifacts" };
+
+    private void OnArtifactingClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } && int.TryParse(tag, out int mode))
+            SetArtifacting(mode);
+    }
+
+    private void SetArtifacting(int mode)
+    {
+        mode = ((mode % 5) + 5) % 5; // Alt+A cycles past the last mode
+        EmulatorNetCore.ArtifMode = mode;
+        SettingsService.Current.Artifacting = mode;
+        SettingsService.Save();
+        SyncArtifactingChecks();
+        SetStatusText($"Artifacting: {ArtifactingNames[mode]}");
+    }
+
+    private void SyncArtifactingChecks()
+    {
+        foreach (var item in ArtifactingMenu.Items.OfType<MenuItem>())
+            if (item.Tag is string t && int.TryParse(t, out int v))
+                item.IsChecked = v == SettingsService.Current.Artifacting;
+    }
+
+    // ---- performance test ----------------------------------------------
+    private void OnPerfTestClick(object? sender, RoutedEventArgs e) => TogglePerfTest(PerfTestItem.IsChecked);
+
+    private void TogglePerfTest(bool on)
+    {
+        if (on && PerfTestImage.Source is null) PerfTestImage.Source = BuildTestPattern();
+        PerfTestOverlay.IsVisible = on;
+        PerfTestItem.IsChecked = on;
+        SetStatusText(on ? "Video performance test — fps counted while drawing frames" : "Performance test off");
+    }
+
+    /// <summary>320x200 SMPTE bars + grayscale ramp, the classic video test card.</summary>
+    private static WriteableBitmap BuildTestPattern()
+    {
+        const int w = 320, h = 200, bars = h * 3 / 5;
+        uint[] palette = { 0xFFFFFFFF, 0xFFFFFF00, 0xFF00FFFF, 0xFF00FF00, 0xFFFF00FF, 0xFFFF0000, 0xFF0000FF, 0xFF000000 };
+        var px = new uint[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (y < bars) px[y * w + x] = palette[x * palette.Length / w];
+                else { uint g = (uint)(x * 255 / (w - 1)); px[y * w + x] = 0xFF000000u | (g << 16) | (g << 8) | g; }
+        var bmp = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+        var bytes = new byte[w * h * 4];
+        Buffer.BlockCopy(px, 0, bytes, 0, bytes.Length);
+        using (var fb = bmp.Lock()) // same write path as FramebufferDisplay.Blit
+        {
+            if (fb.RowBytes == w * 4)
+                Marshal.Copy(bytes, 0, fb.Address, bytes.Length);
+            else
+                for (int y = 0; y < h; y++)
+                    Marshal.Copy(bytes, y * w * 4, fb.Address + y * fb.RowBytes, w * 4);
+        }
+        return bmp;
+    }
+
+    // ---- print screen ---------------------------------------------------
+    // Avalonia has no printer API: hand the PNG to the shell's default print handler.
+    private void OnPrintScreenClick(object? sender, RoutedEventArgs e)
+    {
+        if (!EmulatorNetCore.IsInitialized) { SetStatusText("Print Screen: start the emulator first"); return; }
+        var tmp = Path.Combine(Path.GetTempPath(), $"atari800_print_{DateTime.Now:yyyyMMdd_HHmmss}.png");
+        if (!EmulatorNetCore.TrySaveScreenshotTo(tmp)) { SetStatusText("Print Screen: could not save the screen image"); return; }
+        try
+        {
+            if (OperatingSystem.IsWindows())
+                Process.Start(new ProcessStartInfo(tmp) { Verb = "print", UseShellExecute = true });
+            else
+                Process.Start(new ProcessStartInfo("xdg-open", $"\"{tmp}\"") { UseShellExecute = false });
+            SetStatusText($"Print Screen: {Path.GetFileName(tmp)} sent to the default printer");
+        }
+        catch (Exception ex) { SetStatusText($"Print Screen: {ex.Message} (file kept: {tmp})"); }
     }
 
     /// <summary>Warm (F5) / cold (Shift+F5) restart — replicates
@@ -1015,6 +1141,8 @@ public partial class MainWindow : Window, ICommand
             case "warmstart": Reboot(cold: false); return;
             case "coldstart": Reboot(cold: true); return;
             case "screenshot": DoScreenshot(); return;
+            case "fullscreen": ToggleFullScreen(); return;
+            case "artifacting": SetArtifacting(SettingsService.Current.Artifacting + 1); return;
             case "capturemouse": ToggleMouseCapture(); return;
             case "savestate": _ = SaveStateFlow(verbose: false); return;
             case "loadstate": _ = LoadStateFlow(); return;
@@ -1057,7 +1185,14 @@ public partial class MainWindow : Window, ICommand
             s.WindowHeight = Height;
             s.WindowMaximized = false;
         }
-        else s.WindowMaximized = true; // keep the last normal bounds untouched
+        else if (WindowState == WindowState.FullScreen && _fsHasRect)
+        {
+            // Close while full screen: persist the pre-fullscreen geometry.
+            s.WindowX = (int)_fsRestoreRect.X; s.WindowY = (int)_fsRestoreRect.Y;
+            s.WindowWidth = _fsRestoreRect.Width; s.WindowHeight = _fsRestoreRect.Height;
+            s.WindowMaximized = _fsWasMaximized;
+        }
+        else s.WindowMaximized = true; // keep the last saved normal bounds untouched
 
         // Remember the Disk drives.. / Hard disks.. configuration for the next run.
         EmulatorNetCore.PersistSession();

@@ -54,6 +54,10 @@ public class AppSettings
     public double ColourContrast { get; set; }
     public double ColourBrightness { get; set; }
     public double ColourGamma { get; set; }
+    public int PaletteBlackLevel { get; set; }          // 0..255
+    public int PaletteWhiteLevel { get; set; } = 255;   // 0..255
+    public string PaletteFile { get; set; } = "";       // external .act, "" = built-in
+    public int Artifacting { get; set; }                // ANTIC mode 0..4
 
     // ---- machine ----
     public int MachineType { get; set; } = 2;   // 0 OSA, 1 OSB, 2 XL/XE, 3 5200

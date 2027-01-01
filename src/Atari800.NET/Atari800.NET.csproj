@@ -4,7 +4,14 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Win32 icon of Atari800.NET.exe (Explorer / pinned taskbar). -->
+    <ApplicationIcon>Assets\AtariXL.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <!-- Window titlebar/taskbar icon, loaded via avares://. -->
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.2" />
