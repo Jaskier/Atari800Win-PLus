@@ -113,6 +113,9 @@
         <Separator />
         <MenuItem Header="_Reset Colours" Click="OnResetColoursClick" />
         <Separator />
+        <MenuItem x:Name="SoundStereoItem" Header="Stere_o (Alt+O)" ToggleType="CheckBox" Click="OnSoundStereoClick" InputGesture="Alt+O" />
+        <MenuItem x:Name="SoundMuteItem" Header="M_ute (Alt+U)" ToggleType="CheckBox" Click="OnSoundMuteClick" InputGesture="Alt+U" />
+        <Separator />
         <MenuItem Header="_Display..." Click="OnDisplayDialogClick" InputGesture="Alt+G" />
         <MenuItem Header="_Sound..." Click="OnSoundDialogClick" InputGesture="Alt+S" />
         <MenuItem Header="_Joystick..." Click="OnJoystickDialogClick" InputGesture="Alt+J" />

@@ -273,6 +273,8 @@ A800_API void a800_set_sound_rate(int hz);
 A800_API int  a800_get_sound_rate(void);
 A800_API void a800_set_sound_stereo(bool on);
 A800_API bool a800_get_sound_stereo(void);
+A800_API void a800_set_sound_quality(int q);   /* 1=classic, 2..4=mz q0..2 */
+A800_API int  a800_get_sound_quality(void);
 A800_API void a800_set_sound_digitized(bool on);
 A800_API bool a800_get_sound_digitized(void);
 

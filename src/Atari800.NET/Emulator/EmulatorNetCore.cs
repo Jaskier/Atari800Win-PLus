@@ -173,6 +173,9 @@ public static class EmulatorNetCore
     public static bool SaveState(string path, bool verbose) => A800Native.a800_save_state(path, verbose ? 1 : 0) > 0;
     public static bool LoadState(string path) => A800Native.a800_load_state(path) > 0;
 
+    public static void SetSoundStereo(bool on) => A800Native.a800_set_sound_stereo(on);
+    public static void SetSoundMuted(bool on)  => A800Native.a800_set_sound_muted(on);
+
     // ---- status indicators -------------------------------------------------------
 
     /// <summary>Bitmask of drives currently active (bit d = drive d).</summary>
@@ -232,6 +235,7 @@ public static class EmulatorNetCore
         A800Native.a800_set_sound_volume(s.SoundVolume);
         A800Native.a800_set_sound_rate(s.SoundRate);
         A800Native.a800_set_sound_stereo(s.SoundStereo);
+        A800Native.a800_set_sound_quality(Math.Clamp(s.SoundQuality, 1, 4));
         A800Native.a800_set_sound_digitized(s.SoundDigitized);
 
         for (int p = 0; p < 4; p++) A800Native.a800_set_joy_autofire(p, s.JoyAutofire[p]);
@@ -261,6 +265,7 @@ public static class EmulatorNetCore
         s.SoundVolume = A800Native.a800_get_sound_volume();
         s.SoundRate = A800Native.a800_get_sound_rate();
         s.SoundStereo = A800Native.a800_get_sound_stereo();
+        s.SoundQuality = A800Native.a800_get_sound_quality();
         s.SoundDigitized = A800Native.a800_get_sound_digitized();
         for (int p = 0; p < 4; p++) s.JoyAutofire[p] = A800Native.a800_get_joy_autofire(p);
         s.JoyBlockOpposite = A800Native.a800_get_joy_block_opposite();

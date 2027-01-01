@@ -55,6 +55,7 @@ public partial class MainWindow : Window, ICommand
         IndicatorsItem.IsChecked = st.ShowStatusIndicators;
         AskBootItem.IsChecked = st.AskBootType;
         SyncArtifactingChecks();
+        SyncSoundToggleChecks();
         StatusIndicators.IsVisible = st.ShowStatusIndicators;
 
         FrameLoop.FullSpeed = st.FullSpeed;
@@ -385,7 +386,12 @@ public partial class MainWindow : Window, ICommand
         => new DisplayDialog(this).Show();
 
     private void OnSoundDialogClick(object? sender, RoutedEventArgs e)
-        => new SoundDialog().Show();
+    {
+        var dlg = new SoundDialog();
+        // The dialog writes the live values back on close — refresh the ticks.
+        dlg.Closed += (_, _) => SyncSoundToggleChecks();
+        dlg.Show();
+    }
 
     private void OnJoystickDialogClick(object? sender, RoutedEventArgs e)
         => new JoystickDialog().Show();
@@ -950,6 +956,34 @@ public partial class MainWindow : Window, ICommand
                 item.IsChecked = v == SettingsService.Current.Artifacting;
     }
 
+    // ---- sound stereo / mute (original Alt+O / Alt+U menu items) ----------
+    private void OnSoundStereoClick(object? sender, RoutedEventArgs e) => SetSoundStereo(SoundStereoItem.IsChecked == true);
+    private void OnSoundMuteClick(object? sender, RoutedEventArgs e)   => SetSoundMuted(SoundMuteItem.IsChecked == true);
+
+    private void SetSoundStereo(bool on)
+    {
+        EmulatorNetCore.SetSoundStereo(on);
+        SettingsService.Current.SoundStereo = on;
+        SettingsService.Save();
+        SyncSoundToggleChecks();
+        SetStatusText($"Stereo sound {(on ? "on" : "off")}");
+    }
+
+    private void SetSoundMuted(bool on)
+    {
+        EmulatorNetCore.SetSoundMuted(on);
+        SettingsService.Current.SoundMuted = on;
+        SettingsService.Save();
+        SyncSoundToggleChecks();
+        SetStatusText($"Sound {(on ? "muted" : "unmuted")}");
+    }
+
+    private void SyncSoundToggleChecks()
+    {
+        SoundStereoItem.IsChecked = SettingsService.Current.SoundStereo;
+        SoundMuteItem.IsChecked = SettingsService.Current.SoundMuted;
+    }
+
     // ---- performance test ----------------------------------------------
     private void OnPerfTestClick(object? sender, RoutedEventArgs e) => TogglePerfTest(PerfTestItem.IsChecked);
 
@@ -1143,6 +1177,8 @@ public partial class MainWindow : Window, ICommand
             case "screenshot": DoScreenshot(); return;
             case "fullscreen": ToggleFullScreen(); return;
             case "artifacting": SetArtifacting(SettingsService.Current.Artifacting + 1); return;
+            case "stereo": SetSoundStereo(!(SettingsService.Current.SoundStereo)); return;
+            case "mute": SetSoundMuted(!(SettingsService.Current.SoundMuted)); return;
             case "capturemouse": ToggleMouseCapture(); return;
             case "savestate": _ = SaveStateFlow(verbose: false); return;
             case "loadstate": _ = LoadStateFlow(); return;

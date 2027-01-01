@@ -42,6 +42,8 @@ internal static class KeyBindings
         new("Alt+Q",       "collisions",    "Disable collisions",   ""),
         new("Alt+A",       "artifacting",   "Artifacting cycle",    ""),
         new("Alt+I",       "indicators",    "Status indicators"),
+        new("Alt+O",       "stereo",        "Toggle stereo sound",  ""),
+        new("Alt+U",       "mute",          "Toggle mute",          ""),
         new("Alt+Z",       "savestate",     "Save state"),
         new("Alt+L",       "loadstate",     "Load state"),
     };

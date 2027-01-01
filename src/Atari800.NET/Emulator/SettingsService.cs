@@ -84,6 +84,8 @@ public class AppSettings
     public bool SoundDigitized { get; set; } = true;
     public int SoundVolume { get; set; } = 100;
     public int SoundRate { get; set; } = 44100;
+    // POKEY synth quality: 1 = classic Ron Fries (fast), 2..4 = mzpokeysnd filter 0..2.
+    public int SoundQuality { get; set; } = 2;
     public int[] JoyAutofire { get; set; } = new int[4];
     public bool JoyBlockOpposite { get; set; }
     public bool JoyMultijoy { get; set; }

@@ -341,6 +341,14 @@ internal static partial class A800Native
     [return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool a800_get_sound_stereo();
 
+    /// <summary>POKEY synthesis quality 1..4: 1 = classic Ron Fries synth,
+    /// 2..4 = mzpokeysnd with remez filter quality 0..2. Re-creates the synth.</summary>
+    [DllImport(Lib)]
+    internal static extern void a800_set_sound_quality(int q);
+
+    [DllImport(Lib)]
+    internal static extern int a800_get_sound_quality();
+
     /// <summary>Digitized effects (g_Sound.nDigitized — read by the core).</summary>
     [DllImport(Lib)]
     internal static extern void a800_set_sound_digitized([MarshalAs(UnmanagedType.I1)] bool on);

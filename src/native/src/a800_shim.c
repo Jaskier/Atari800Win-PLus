@@ -284,6 +284,7 @@ static bool      g_sound_muted   = false;
 static int       g_sound_volume  = 100;   /* percent gain, 0-100 */
 static int       g_sound_rate    = A800_AUDIO_RATE;
 static bool      g_sound_stereo  = false; /* emulate two Pokeys (5200-style) */
+static int       g_sound_quality = 2;     /* 1=classic, 2..4=mz filter q0..2 */
 
 static void a800_audio_callback(ma_device *pDevice, void *pOutput,
                                 const void *pInput, ma_uint32 frameCount)
@@ -1245,6 +1246,20 @@ void a800_set_sound_stereo(bool on)
     a800_audio_reinit();
 }
 bool a800_get_sound_stereo(void) { return g_sound_stereo; }
+
+/* POKEY synthesis quality 1..4 — the original dialog's knob. Same mapping as
+   Sound_SetQuality in the win32 sound_win.c: 1 = Ron Fries' classic
+   synthesis, 2..4 = mzpokeysnd with remez filter quality 0..2. Re-creates
+   the synth like a rate change (brief audio interruption). */
+void a800_set_sound_quality(int q)
+{
+    if (q < 1 || q > 4 || q == g_sound_quality) return;
+    g_sound_quality = q;
+    POKEYSND_enable_new_pokey = (q > 1) ? 1 : 0;
+    POKEYSND_SetMzQuality((q - 2) % 3);
+    a800_audio_reinit();
+}
+int a800_get_sound_quality(void) { return g_sound_quality; }
 
 void a800_set_sound_digitized(bool on) { g_Sound.nDigitized = on ? 1 : 0; }
 bool a800_get_sound_digitized(void)    { return g_Sound.nDigitized != 0; }

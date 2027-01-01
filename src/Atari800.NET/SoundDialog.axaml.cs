@@ -7,10 +7,11 @@ using Avalonia.Interactivity;
 namespace Atari800.NET;
 
 /// <summary>
-/// Sound dialog — enable/mute/volume/playback rate, two-Pokey stereo and
-/// digitized effects. Mirrors the original Win+ "Sound options" dialog, minus
-/// the DirectSound-era knobs (quality/latency/divisor/resolution) that the
-/// portable core never reads. Enable/mute/volume/rate/stereo are shim-level;
+/// Sound dialog — enable/mute/volume/playback rate, POKEY synthesis quality
+/// (1 = classic, 2..4 = mzpokeysnd filter), two-Pokey stereo and digitized
+/// effects. Mirrors the original Win+ "Sound options" dialog, minus the
+/// DirectSound-era knobs (latency/divisor/resolution) that the portable core
+/// never reads. Enable/mute/volume/rate/stereo/quality are shim-level;
 /// digitized maps to g_Sound.nDigitized, which the core honours. Everything
 /// applies live.
 /// </summary>
@@ -30,6 +31,7 @@ public partial class SoundDialog : Window
         MutedCheck.IsCheckedChanged       += (_, _) => { if (!_loading) A800Native.a800_set_sound_muted(MutedCheck.IsChecked == true); };
         VolumeSlider.ValueChanged         += (_, _) => ApplyVolume();
         RateCombo.SelectionChanged        += (_, _) => ApplyRate();
+        QualityCombo.SelectionChanged     += (_, _) => { if (!_loading) A800Native.a800_set_sound_quality(QualityCombo.SelectedIndex + 1); };
         StereoCheck.IsCheckedChanged      += (_, _) => { if (!_loading) A800Native.a800_set_sound_stereo(StereoCheck.IsChecked == true); };
         DigitizedCheck.IsCheckedChanged   += (_, _) => { if (!_loading) A800Native.a800_set_sound_digitized(DigitizedCheck.IsChecked == true); };
 
@@ -42,6 +44,7 @@ public partial class SoundDialog : Window
             s.SoundVolume = A800Native.a800_get_sound_volume();
             s.SoundRate = A800Native.a800_get_sound_rate();
             s.SoundStereo = A800Native.a800_get_sound_stereo();
+            s.SoundQuality = A800Native.a800_get_sound_quality();
             s.SoundDigitized = A800Native.a800_get_sound_digitized();
             SettingsService.Save();
         };
@@ -58,6 +61,7 @@ public partial class SoundDialog : Window
         VolumeValue.Text = $"{vol}%";
         int rate = A800Native.a800_get_sound_rate();
         RateCombo.SelectedIndex = Math.Max(0, Array.IndexOf(Rates, rate));
+        QualityCombo.SelectedIndex = Math.Clamp(A800Native.a800_get_sound_quality(), 1, 4) - 1;
         StereoCheck.IsChecked    = A800Native.a800_get_sound_stereo();
         DigitizedCheck.IsChecked = A800Native.a800_get_sound_digitized();
 
