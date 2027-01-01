@@ -1,0 +1,25 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.XfdBootTypeDialog"
+        Title="XFD boot sectors"
+        Width="400" Height="220"
+        MinWidth="380" MinHeight="220"
+        WindowStartupLocation="CenterOwner" CanResize="False">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8"
+                Margin="0,10,0,0" HorizontalAlignment="Right">
+      <Button Content="Convert" Click="OnOkClick" MinWidth="86" IsDefault="True" />
+      <Button Content="Cancel" Click="OnCancelClick" MinWidth="76" IsCancel="True" />
+    </StackPanel>
+    <StackPanel Spacing="6">
+      <TextBlock Margin="0,0,0,4" TextWrapping="Wrap"
+                 Text="This is a double-density XFD. How were its first three boot sectors stored?" />
+      <RadioButton x:Name="LogicalButton" GroupName="boot" IsChecked="True"
+                   Content="Logical - 128-byte boot sectors" />
+      <RadioButton x:Name="PhysicalButton" GroupName="boot"
+                   Content="Physical - 256-byte boot sectors" />
+      <RadioButton x:Name="Sio2PcButton" GroupName="boot"
+                   Content="SIO2PC/APE - 128-byte boot sectors + zeroed gap" />
+    </StackPanel>
+  </DockPanel>
+</Window>

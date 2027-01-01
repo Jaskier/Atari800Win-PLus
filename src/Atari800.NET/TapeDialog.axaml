@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.TapeDialog"
+        Title="Cassette control"
+        Width="560" Height="270"
+        MinWidth="500" MinHeight="270"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8"
+                Margin="0,10,0,0" HorizontalAlignment="Right">
+      <Button Content="Attach..." Click="OnAttachClick" />
+      <Button Content="New image..." Click="OnNewImageClick" />
+      <Button Content="Eject" Click="OnEjectClick" x:Name="EjectButton" />
+      <Button Content="Load tape" Click="OnLoadTapeClick" x:Name="LoadTapeButton" IsEnabled="False"
+              ToolTip.Tip="Cold reset with Start held - XL/XE OS boots the tape this way" />
+      <Button Content="Close" Click="OnCloseClick" />
+    </StackPanel>
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="86,*">
+      <TextBlock Grid.Row="0" Grid.Column="0" Text="Image:" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ImageText" Text="(no tape)"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="1" Grid.Column="0" Text="Motor:" VerticalAlignment="Center" />
+      <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="16">
+        <TextBlock x:Name="MotorText" Text="stopped" FontWeight="Bold" />
+        <TextBlock x:Name="ModeText" Text="-" />
+      </StackPanel>
+      <TextBlock Grid.Row="2" Grid.Column="0" Text="Description:" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DescText" Text="-"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      <TextBlock Grid.Row="3" Grid.Column="0" Text="Position:" VerticalAlignment="Center" />
+      <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Slider x:Name="PositionSlider" Width="240" Minimum="1" IsEnabled="False"
+                VerticalAlignment="Center" ValueChanged="OnPositionChanged" />
+        <TextBlock x:Name="BlockText" Text="block 0 of 0" VerticalAlignment="Center" />
+        <Button Content="Rewind" Click="OnRewindClick" x:Name="RewindButton" IsEnabled="False" />
+      </StackPanel>
+    </Grid>
+  </DockPanel>
+</Window>

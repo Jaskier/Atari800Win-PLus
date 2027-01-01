@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.CartridgeTypeDialog"
+        Title="Select cartridge type"
+        Width="440" Height="440"
+        MinWidth="400" MinHeight="320"
+        WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8"
+                Margin="0,10,0,0" HorizontalAlignment="Right">
+      <Button Content="OK" Click="OnOkClick" MinWidth="76" IsDefault="True" />
+      <Button Content="Cancel" Click="OnCancelClick" MinWidth="76" IsCancel="True" />
+    </StackPanel>
+    <TextBlock DockPanel.Dock="Top" x:Name="HintText" Margin="0,0,0,6" TextWrapping="Wrap" />
+    <ListBox x:Name="TypeList" />
+  </DockPanel>
+</Window>

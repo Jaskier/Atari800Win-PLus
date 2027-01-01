@@ -20,7 +20,15 @@ Thumbs.db
 *.ilk
 *.log
 *.sbr
+.idea/
 Build/*/[Dd]ebug/
 Build/*/[Rr]elease/
 _ReSharper*/
 [Tt]est[Rr]esult*
+bin/
+obj/
+/packages/
+# build-ubuntu.sh output
+dist/
+*.tar.gz
+.git

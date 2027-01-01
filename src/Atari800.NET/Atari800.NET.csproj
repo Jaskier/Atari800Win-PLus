@@ -1,0 +1,85 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Win32 icon of Atari800.NET.exe (Explorer / pinned taskbar). -->
+    <ApplicationIcon>Assets\AtariXL.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <!-- Window titlebar/taskbar icon, loaded via avares://. -->
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- User-extensible screen shaders: scanned at startup into View -> Scaling,
+       so users can drop their own .sksl files next to the exe. -->
+  <ItemGroup>
+    <None Update="Shaders\**\*.sksl" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- SkiaSharp/HarfBuzz ship native binaries plus their .pdb debug files for every
+       platform. All runtime folders are still copied, but native .pdb are not —
+       they are useless at runtime (libSkiaSharp.pdb alone is 81 MB). -->
+  <Target Name="FilterNativePdbs" AfterTargets="ResolveReferences">
+    <ItemGroup>
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+          Condition="'%(ReferenceCopyLocalPaths.AssetType)' == 'native' And '%(ReferenceCopyLocalPaths.Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+  <!-- RID-specific publish flattens natives into the root (bypassing the list above):
+       drop leftover native pdbs there and from older builds. -->
+  <Target Name="DropNativePdbs" AfterTargets="Build;Publish">
+    <ItemGroup>
+      <_Pdbs Include="$(OutDir)runtimes\**\*.pdb;$(OutDir)libSkiaSharp.pdb;$(OutDir)libHarfBuzzSharp.pdb;$(PublishDir)runtimes\**\*.pdb;$(PublishDir)libSkiaSharp.pdb;$(PublishDir)libHarfBuzzSharp.pdb" />
+    </ItemGroup>
+    <Delete Files="@(_Pdbs)" />
+  </Target>
+
+  <!-- Shipped data folders (trainer tables, default ROMs, palettes, keyboard
+       templates) from <repo>/Distribution, next to the exe in bin AND in dist. -->
+  <PropertyGroup>
+    <!-- item globs cannot climb "..": resolve absolute roots once -->
+    <_DistRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../Distribution'))</_DistRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(_DistRoot)/Trainer/**"  Link="Trainer\%(RecursiveDir)%(Filename)%(Extension)"  CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(_DistRoot)/Rom/**"      Link="Rom\%(RecursiveDir)%(Filename)%(Extension)"      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(_DistRoot)/Palette/**"  Link="Palette\%(RecursiveDir)%(Filename)%(Extension)"  CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(_DistRoot)/Keyboard/**" Link="Keyboard\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Copy the native a800net shim next to the app so DllImport("a800net")
+       resolves at runtime. Windows: a800net.dll from src/native/Build/Release;
+       Linux: liba800net.so from src/native/Build (or Release). -->
+  <Target Name="CopyNativeLib" AfterTargets="Build;Publish">
+    <PropertyGroup>
+      <_NativeReleaseDir>$(MSBuildThisFileDirectory)../native/Build/Release</_NativeReleaseDir>
+      <_NativeBuildDir>$(MSBuildThisFileDirectory)../native/Build</_NativeBuildDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <NativeLib Include="$(_NativeReleaseDir)/a800net.dll" Condition="'$(OS)' == 'Windows_NT' And Exists('$(_NativeReleaseDir)/a800net.dll')" />
+      <NativeLib Include="$(_NativeReleaseDir)/liba800net.so" Condition="'$(OS)' != 'Windows_NT' And Exists('$(_NativeReleaseDir)/liba800net.so')" />
+      <NativeLib Include="$(_NativeBuildDir)/liba800net.so" Condition="'$(OS)' != 'Windows_NT' And Exists('$(_NativeBuildDir)/liba800net.so')" />
+      <NativeLib Include="$(MSBuildThisFileDirectory)../native/Build-linux/liba800net.so" Condition="'$(OS)' != 'Windows_NT' And Exists('$(MSBuildThisFileDirectory)../native/Build-linux/liba800net.so')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NativeLib)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <!-- Publish builds its output from resolved item lists, not from OutDir, so the
+         loose native lib must be copied there too or dist/ ships without the shim. -->
+    <Copy Condition="'$(PublishDir)' != ''" SourceFiles="@(NativeLib)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Warning Code="A8000" Text="No native a800net lib found — build src/native/ first (cmake --build src/native/Build --config Release)." Condition="'@(NativeLib)'==''" />
+  </Target>
+</Project>

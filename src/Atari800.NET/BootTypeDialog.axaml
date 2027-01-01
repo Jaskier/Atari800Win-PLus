@@ -1,0 +1,23 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.BootTypeDialog"
+        Title="Boot type"
+        Width="380" Height="240"
+        MinWidth="360" MinHeight="240"
+        WindowStartupLocation="CenterOwner" CanResize="False">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8"
+                Margin="0,10,0,0" HorizontalAlignment="Right">
+      <Button Content="OK" Click="OnOkClick" MinWidth="76" IsDefault="True" />
+      <Button Content="Cancel" Click="OnCancelClick" MinWidth="76" IsCancel="True" />
+    </StackPanel>
+    <CheckBox DockPanel.Dock="Bottom" x:Name="DontAskAgainBox" Content="Don't ask again"
+              Margin="0,10,0,0" />
+    <StackPanel Spacing="6">
+      <TextBlock x:Name="HintText" Margin="0,0,0,4" TextWrapping="Wrap" />
+      <RadioButton x:Name="ColdButton" GroupName="boot" Content="Cold start (reset + boot from media)" />
+      <RadioButton x:Name="WarmButton" GroupName="boot" Content="Warm start (keep memory, boot from media)" />
+      <RadioButton x:Name="NoneButton" GroupName="boot" Content="None (just mount the image)" />
+    </StackPanel>
+  </DockPanel>
+</Window>

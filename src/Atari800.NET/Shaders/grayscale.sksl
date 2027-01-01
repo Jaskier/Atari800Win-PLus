@@ -1,0 +1,14 @@
+// Ported to SkSL from CrossVR/emulator-shaders (grayscale.shader, public domain pack).
+// Original: RetroArch-style GLES2 fragment. texture2D(rubyTexture,..)->image.eval, vTexCoord->uv.
+uniform shader image;        // nearest-filtered source framebuffer
+uniform float2 srcSize;
+uniform float2 dstSize;
+
+float4 main(float2 c)
+{
+    float2 uv = c * srcSize / dstSize;
+    float3 coef = float3(0.299, 0.587, 0.114);
+    float4 col = image.eval(uv);
+    float g = dot(col.rgb, coef);
+    return float4(g, g, g, 1.0);
+}

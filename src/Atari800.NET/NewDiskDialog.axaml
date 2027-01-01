@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.NewDiskDialog"
+        Title="New ATR image"
+        Width="430" Height="320"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="16" Spacing="8">
+    <TextBlock Text="Create blank disk image" FontWeight="Bold" FontSize="14" />
+    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+      <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Format" />
+      <ComboBox x:Name="PresetBox" Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch"
+                SelectedIndex="1">
+        <ComboBoxItem>90 KB (SS SD)</ComboBoxItem>
+        <ComboBoxItem>130 KB (SS SD)</ComboBoxItem>
+        <ComboBoxItem>180 KB (SS DD)</ComboBoxItem>
+        <ComboBoxItem>360 KB (DS DD)</ComboBoxItem>
+        <ComboBoxItem>Custom</ComboBoxItem>
+      </ComboBox>
+      <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="Sector size (128/256)" />
+      <NumericUpDown x:Name="SectSize" Grid.Row="1" Grid.Column="1" Minimum="128" Maximum="256"
+                     Value="128" Increment="128" FormatString="0" />
+      <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="Sector count" />
+      <NumericUpDown x:Name="SectCount" Grid.Row="2" Grid.Column="1" Minimum="18" Maximum="65535"
+                     Value="1040" />
+      <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Text="Boot sectors (128 B)" />
+      <NumericUpDown x:Name="BootSects" Grid.Row="3" Grid.Column="1" Minimum="3" Maximum="3"
+                     Value="3" FormatString="0" />
+      <TextBlock Grid.Row="4" Grid.Column="0" VerticalAlignment="Center" Text="Attach to drive" />
+      <ComboBox x:Name="DriveBox" Grid.Row="4" Grid.Column="1" SelectedIndex="0">
+        <ComboBoxItem>1</ComboBoxItem><ComboBoxItem>2</ComboBoxItem>
+        <ComboBoxItem>3</ComboBoxItem><ComboBoxItem>4</ComboBoxItem>
+        <ComboBoxItem>5</ComboBoxItem><ComboBoxItem>6</ComboBoxItem>
+        <ComboBoxItem>7</ComboBoxItem><ComboBoxItem>8</ComboBoxItem>
+      </ComboBox>
+    </Grid>
+    <TextBlock x:Name="SizeHint" FontSize="11" Foreground="Gray" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Create..." Click="OnCreateClick" />
+      <Button Content="Cancel" Click="OnCancelClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

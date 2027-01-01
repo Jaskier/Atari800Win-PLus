@@ -1,0 +1,4 @@
+# CMake build artifacts — generated, do not commit
+Build/
+build-linux/
+Build-linux/

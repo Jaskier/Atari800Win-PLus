@@ -1,0 +1,50 @@
+// Ported to SkSL from CrossVR/emulator-shaders (2xbr.shader, Hyllian's 2xBR, GPLv2+).
+// The CrossVR variant is the reduced single-rule xBR equivalent. nearest sampling required.
+uniform shader image;        // nearest-filtered source framebuffer
+uniform float2 srcSize;
+uniform float2 dstSize;
+
+const float3 dtt = float3(65536.0, 255.0, 1.0);
+
+float reduce(float3 color)
+{
+    return dot(color, dtt);
+}
+
+float4 main(float2 c)
+{
+    float2 t = c * srcSize / dstSize;
+    float2 ps = 1.0 / srcSize;
+    float2 v1 = float2(0.0, -ps.y);
+    float2 v2 = float2(-ps.x, 0.0);
+
+    float2 fp = fract(t * srcSize);
+
+    float2 g1 = v1 * (step(0.5, fp.x) + step(0.5, fp.y) - 1.0) + v2 * (step(0.5, fp.x) - step(0.5, fp.y));
+    float2 g2 = v1 * (step(0.5, fp.y) - step(0.5, fp.x)) + v2 * (step(0.5, fp.x) + step(0.5, fp.y) - 1.0);
+
+    float3 B = image.eval(t + g1).rgb;
+    float3 C = image.eval(t + g1 - g2).rgb;
+    float3 D = image.eval(t + g2).rgb;
+    float3 E = image.eval(t).rgb;
+    float3 F = image.eval(t - g2).rgb;
+    float3 G = image.eval(t - g1 + g2).rgb;
+    float3 H = image.eval(t - g1).rgb;
+    float3 I = image.eval(t - g1 - g2).rgb;
+
+    float b = reduce(B);
+    float c_ = reduce(C);
+    float d = reduce(D);
+    float e = reduce(E);
+    float f = reduce(F);
+    float g = reduce(G);
+    float h = reduce(H);
+    float i = reduce(I);
+
+    float3 outCol = E;
+    if (h == f && h != e && (e == g && (h == i || e == d) || e == c_ && (h == i || e == b)))
+    {
+        outCol = mix(E, F, 0.5);
+    }
+    return float4(outCol, 1.0);
+}

@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.CheatDialog"
+        Title="Cheats"
+        SizeToContent="WidthAndHeight"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        MinWidth="420">
+  <StackPanel Margin="16" Spacing="8">
+    <TextBlock Text="Pokes applied continuously while the machine runs (original Options &gt; Define Cheats)."
+               TextWrapping="Wrap" />
+    <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*">
+      <TextBlock Grid.Column="0" Text="On"     Margin="0,0,8,0" />
+      <TextBlock Grid.Column="1" Text="Address (hex)" Margin="0,0,8,0" />
+      <TextBlock Grid.Column="2" Text="Value (dec)"   Margin="0,0,8,0" />
+    </Grid>
+    <StackPanel x:Name="Rows" Spacing="4" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button x:Name="AddButton" Content="Add cheat" Click="OnAddClick" />
+      <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="#C00000" />
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="SaveButton" Content="Save" Click="OnSaveClick" IsDefault="True" MinWidth="80" />
+      <Button x:Name="CancelButton" Content="Cancel" Click="OnCancelClick" IsCancel="True" MinWidth="80" />
+    </StackPanel>
+  </StackPanel>
+</Window>

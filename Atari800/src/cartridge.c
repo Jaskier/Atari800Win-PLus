@@ -561,7 +561,7 @@ int CARTRIDGE_Insert(const char *filename)
 {
 	FILE *fp;
 	int len;
-	int type;
+	unsigned int type;
 	UBYTE header[16];
 
 	/* remove currently inserted cart */
@@ -576,7 +576,7 @@ int CARTRIDGE_Insert(const char *filename)
 	Util_rewind(fp);
 
 	/* Save Filename for state save */
-	strcpy(cart_filename, filename);
+	safe_strncpy(cart_filename, filename, sizeof(cart_filename));
 
 	/* if full kilobytes, assume it is raw image */
 	if ((len & 0x3ff) == 0) {
@@ -584,6 +584,10 @@ int CARTRIDGE_Insert(const char *filename)
 		cart_image = (UBYTE *) Util_malloc(len);
 		if (fread(cart_image, 1, len, fp) < len) {
 			Log_print("Error reading cartridge.\n");
+			free(cart_image);
+			cart_image = NULL;
+			fclose(fp);
+			return CARTRIDGE_BAD_FORMAT;
 		}
 		fclose(fp);
 		/* find cart type */
@@ -607,28 +611,34 @@ int CARTRIDGE_Insert(const char *filename)
 	/* if not full kilobytes, assume it is CART file */
 	if (fread(header, 1, 16, fp) < 16) {
 		Log_print("Error reading cartridge.\n");
+		fclose(fp);
+		return CARTRIDGE_BAD_FORMAT;
 	}
 	if ((header[0] == 'C') &&
 		(header[1] == 'A') &&
 		(header[2] == 'R') &&
 		(header[3] == 'T')) {
-		type = (header[4] << 24) |
-			(header[5] << 16) |
-			(header[6] << 8) |
-			header[7];
+		type = ((unsigned int) header[4] << 24) |
+			((unsigned int) header[5] << 16) |
+			((unsigned int) header[6] << 8) |
+			(unsigned int) header[7];
 		if (type >= 1 && type <= CARTRIDGE_LAST_SUPPORTED) {
-			int checksum;
+			unsigned int checksum;
 			len = CARTRIDGE_kb[type] << 10;
 			/* alloc memory and read data */
 			cart_image = (UBYTE *) Util_malloc(len);
 			if (fread(cart_image, 1, len, fp) < len) {
 				Log_print("Error reading cartridge.\n");
+				free(cart_image);
+				cart_image = NULL;
+				fclose(fp);
+				return CARTRIDGE_BAD_FORMAT;
 			}
 			fclose(fp);
-			checksum = (header[8] << 24) |
-				(header[9] << 16) |
-				(header[10] << 8) |
-				header[11];
+			checksum = ((unsigned int) header[8] << 24) |
+				((unsigned int) header[9] << 16) |
+				((unsigned int) header[10] << 8) |
+				(unsigned int) header[11];
 			CARTRIDGE_type = type;
 			CARTRIDGE_Start();
 			return checksum == CARTRIDGE_Checksum(cart_image, len) ? 0 : CARTRIDGE_BAD_CHECKSUM;
@@ -642,7 +652,7 @@ int CARTRIDGE_Insert_Second(const char *filename)
 {
 	FILE *fp;
 	int len;
-	int type;
+	unsigned int type;
 	UBYTE header[16];
 
 	/* remove currently inserted cart */
@@ -657,7 +667,7 @@ int CARTRIDGE_Insert_Second(const char *filename)
 	Util_rewind(fp);
 
 	/* Save Filename for state save */
-	strcpy(second_cart_filename, filename);
+	safe_strncpy(second_cart_filename, filename, sizeof(second_cart_filename));
 
 	/* if full kilobytes, assume it is raw image */
 	if ((len & 0x3ff) == 0) {
@@ -665,6 +675,10 @@ int CARTRIDGE_Insert_Second(const char *filename)
 		second_cart_image = (UBYTE *) Util_malloc(len);
 		if (fread(second_cart_image, 1, len, fp) < len) {
 			Log_print("Error reading cartridge.\n");
+			free(second_cart_image);
+			second_cart_image = NULL;
+			fclose(fp);
+			return CARTRIDGE_BAD_FORMAT;
 		}
 		fclose(fp);
 		/* find cart type */
@@ -687,28 +701,34 @@ int CARTRIDGE_Insert_Second(const char *filename)
 	/* if not full kilobytes, assume it is CART file */
 	if (fread(header, 1, 16, fp) < 16) {
 		Log_print("Error reading cartridge.\n");
+		fclose(fp);
+		return CARTRIDGE_BAD_FORMAT;
 	}
 	if ((header[0] == 'C') &&
 		(header[1] == 'A') &&
 		(header[2] == 'R') &&
 		(header[3] == 'T')) {
-		type = (header[4] << 24) |
-			(header[5] << 16) |
-			(header[6] << 8) |
-			header[7];
+		type = ((unsigned int) header[4] << 24) |
+			((unsigned int) header[5] << 16) |
+			((unsigned int) header[6] << 8) |
+			(unsigned int) header[7];
 		if (type >= 1 && type <= CARTRIDGE_LAST_SUPPORTED) {
-			int checksum;
+			unsigned int checksum;
 			len = CARTRIDGE_kb[type] << 10;
 			/* alloc memory and read data */
 			second_cart_image = (UBYTE *) Util_malloc(len);
 			if (fread(second_cart_image, 1, len, fp) < len) {
 				Log_print("Error reading cartridge.\n");
+				free(second_cart_image);
+				second_cart_image = NULL;
+				fclose(fp);
+				return CARTRIDGE_BAD_FORMAT;
 			}
 			fclose(fp);
-			checksum = (header[8] << 24) |
-				(header[9] << 16) |
-				(header[10] << 8) |
-				header[11];
+			checksum = ((unsigned int) header[8] << 24) |
+				((unsigned int) header[9] << 16) |
+				((unsigned int) header[10] << 8) |
+				(unsigned int) header[11];
 			CARTRIDGE_second_type = type;
 			return checksum == CARTRIDGE_Checksum(second_cart_image, len) ? 0 : CARTRIDGE_BAD_CHECKSUM;
 		}

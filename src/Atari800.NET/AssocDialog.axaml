@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.AssocDialog"
+        Title="File Associations"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="{DynamicResource DialogBackground}">
+  <StackPanel Margin="16" Spacing="10" MinWidth="360">
+    <TextBlock Text="Open Atari media by double-clicking (current user only):" />
+    <StackPanel x:Name="List" Spacing="2" />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Register" Click="OnRegisterClick" />
+      <Button Content="Remove" Click="OnRemoveClick" />
+      <Button Content="Close" Click="OnCloseClick" IsDefault="True" />
+    </StackPanel>
+    <TextBlock x:Name="StatusText" Foreground="Gray" IsVisible="False" />
+  </StackPanel>
+</Window>

@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.MouseDialog"
+        Title="Mouse"
+        Width="420" Height="240"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <StackPanel Margin="16" Spacing="8">
+
+    <Grid ColumnDefinitions="150,200" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+      <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Device:" />
+      <ComboBox Grid.Row="0" Grid.Column="1" x:Name="DeviceCombo" SelectedIndex="0">
+        <ComboBoxItem>None</ComboBoxItem>
+        <ComboBoxItem>Paddles</ComboBoxItem>
+        <ComboBoxItem>Touch tablet</ComboBoxItem>
+        <ComboBoxItem>Koala pad</ComboBoxItem>
+        <ComboBoxItem>Light pen</ComboBoxItem>
+        <ComboBoxItem>Light gun</ComboBoxItem>
+        <ComboBoxItem>Amiga mouse</ComboBoxItem>
+        <ComboBoxItem>Atari ST mouse</ComboBoxItem>
+        <ComboBoxItem>CX22 Track-Ball</ComboBoxItem>
+        <ComboBoxItem>Joystick</ComboBoxItem>
+      </ComboBox>
+      <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="Atari port:" />
+      <ComboBox Grid.Row="1" Grid.Column="1" x:Name="PortCombo" SelectedIndex="0">
+        <ComboBoxItem>Port 1</ComboBoxItem>
+        <ComboBoxItem>Port 2</ComboBoxItem>
+        <ComboBoxItem>Port 3</ComboBoxItem>
+        <ComboBoxItem>Port 4</ComboBoxItem>
+      </ComboBox>
+      <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="Sensitivity (1-10):" />
+      <NumericUpDown Grid.Row="2" Grid.Column="1" x:Name="SpeedBox" Minimum="1" Maximum="10" Increment="1" Value="3" />
+    </Grid>
+
+    <Separator />
+    <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
+               Text="With a device selected, press F12 to capture the mouse pointer on the emulated screen (F12 again or Alt-Tab to release). While captured, the pointer is hidden and mouse buttons go to the Atari." />
+
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Close" Click="OnCloseClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

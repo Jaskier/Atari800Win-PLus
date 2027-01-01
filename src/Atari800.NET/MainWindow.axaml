@@ -1,0 +1,253 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:n="clr-namespace:Atari800.NET"
+        xmlns:emulator="clr-namespace:Atari800.NET.Emulator"
+        mc:Ignorable="d" d:DesignWidth="720" d:DesignHeight="560"
+        x:Class="Atari800.NET.MainWindow"
+        Title="Atari800 .NET"
+        Icon="avares://Atari800.NET/Assets/AtariXL.ico"
+        Width="900" Height="560"
+        MinWidth="400" MinHeight="320"
+        Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+        KeyDown="OnKeyDown" KeyUp="OnKeyUp">
+  <Window.Styles>
+    <!-- Classic GroupBox look (WinForms-style): thin frame whose top edge is broken
+         by the caption. The caption Border masks the frame line with the window
+         background — both share SolidBackgroundFillColorBaseBrush, pinned on Window
+         so the mask always matches. -->
+    <Style Selector="GroupBox">
+      <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorBaseBrush}"/>
+      <Setter Property="Padding" Value="8,11"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Grid>
+            <Border Margin="0,9,0,0" Padding="{TemplateBinding Padding}" BorderThickness="1"
+                    BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}">
+              <ContentPresenter Content="{TemplateBinding Content}"/>
+            </Border>
+            <!-- VerticalAlignment Top: a stretched mask would hide the leftmost buttons -->
+            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="4,0,0,0" Padding="4,0"
+                    Background="{TemplateBinding Background}">
+              <ContentPresenter Content="{TemplateBinding Header}"/>
+            </Border>
+          </Grid>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="GroupBox Button, GroupBox ToggleButton">
+      <!-- Fluent2 gives Button and ToggleButton different default Padding; equalize
+           so both toolbar groups render the same height. -->
+      <Setter Property="Padding" Value="10,5"/>
+    </Style>
+  </Window.Styles>
+  <DockPanel LastChildFill="True">
+    <!-- Menu bar -->
+    <Menu x:Name="MainMenu" DockPanel.Dock="Top">
+      <MenuItem Header="_File">
+        <MenuItem Header="Open _ROM..." Click="OnOpenRomClick" InputGesture="Ctrl+O" />
+        <MenuItem Header="Open Cartridge..." Click="OnOpenCartClick" />
+        <MenuItem Header="Detach c_artridge" Click="OnDetachCartClick" />
+        <MenuItem Header="Open Disk..." Click="OnOpenDiskClick" />
+        <Separator />
+        <MenuItem Header="Disk drives..." Click="OnDiskDrivesClick" />
+        <MenuItem Header="Hard disks..." Click="OnHardDisksClick" />
+        <MenuItem x:Name="AttachDriveMenu" Header="Attach to drive" />
+        <MenuItem Header="Eject all disks" Click="OnEjectAllClick" InputGesture="Alt+0" />
+        <Separator />
+        <MenuItem Header="Tape c_ontrol..." Click="OnTapeControlClick" InputGesture="Alt+T" />
+        <Separator />
+        <MenuItem Header="_Save State..." Click="OnSaveStateClick" InputGesture="Ctrl+S" />
+        <MenuItem Header="Save State &amp;Verbose..." Click="OnSaveStateVerboseClick" />
+        <MenuItem Header="_Load State..." Click="OnLoadStateClick" InputGesture="Ctrl+L" />
+        <Separator />
+        <MenuItem Header="E_xit" Click="OnExitClick" />
+      </MenuItem>
+      <MenuItem x:Name="EmulationMenu" Header="_Emulation">
+        <MenuItem Header="_Start" Click="OnStartClick" />
+        <MenuItem Header="S_top" Click="OnStopClick" />
+        <MenuItem Header="_Reset" Click="OnResetClick" InputGesture="Ctrl+R" />
+        <Separator />
+        <MenuItem x:Name="PauseItem" Header="_Pause (F9)" ToggleType="CheckBox" Click="OnPauseClick" />
+        <MenuItem x:Name="FullSpeedItem" Header="_Full speed (F7)" ToggleType="CheckBox" Click="OnFullSpeedClick" />
+        <MenuItem x:Name="AskBootItem" Header="Ask boot type when opening" ToggleType="CheckBox" Click="OnAskBootClick" />
+        <MenuItem Header="_Restart emulation" Click="OnRestartClick" />
+      </MenuItem>
+      <MenuItem x:Name="AtariMenu" Header="_Atari">
+        <MenuItem x:Name="MachineMenu" Header="_Machine">
+          <MenuItem Header="Atari 400/800 (OSA)" Click="OnMachineClick" Tag="0" ToggleType="CheckBox" />
+          <MenuItem Header="Atari 800 (OSB)" Click="OnMachineClick" Tag="1" ToggleType="CheckBox" />
+          <MenuItem Header="Atari XL/XE" Click="OnMachineClick" Tag="2" ToggleType="CheckBox" />
+          <MenuItem Header="Atari 5200" Click="OnMachineClick" Tag="3" ToggleType="CheckBox" />
+        </MenuItem>
+        <MenuItem x:Name="TvMenu" Header="_TV Standard">
+          <MenuItem Header="PAL" Click="OnTvModeClick" Tag="312" ToggleType="CheckBox" />
+          <MenuItem Header="NTSC" Click="OnTvModeClick" Tag="262" ToggleType="CheckBox" />
+        </MenuItem>
+        <MenuItem x:Name="MemoryMenu" Header="Memory size">
+          <MenuItem Header="16 KB" Click="OnMemorySizeClick" Tag="16" ToggleType="CheckBox" />
+          <MenuItem Header="48 KB" Click="OnMemorySizeClick" Tag="48" ToggleType="CheckBox" />
+          <MenuItem Header="52 KB" Click="OnMemorySizeClick" Tag="52" ToggleType="CheckBox" />
+          <MenuItem Header="64 KB" Click="OnMemorySizeClick" Tag="64" ToggleType="CheckBox" />
+          <MenuItem Header="128 KB" Click="OnMemorySizeClick" Tag="128" ToggleType="CheckBox" />
+          <MenuItem Header="320 KB Compy" Click="OnMemorySizeClick" Tag="321" ToggleType="CheckBox" />
+          <MenuItem Header="320 KB Rambo" Click="OnMemorySizeClick" Tag="320" ToggleType="CheckBox" />
+          <MenuItem Header="576 KB" Click="OnMemorySizeClick" Tag="576" ToggleType="CheckBox" />
+          <MenuItem Header="1088 KB" Click="OnMemorySizeClick" Tag="1088" ToggleType="CheckBox" />
+        </MenuItem>
+        <MenuItem Header="ROM images..." Click="OnRomImagesClick" />
+        <MenuItem x:Name="CoreOptionsMenu" Header="Opt_ions">
+          <MenuItem x:Name="SioPatchItem" Header="_SIO patch (F11)" ToggleType="CheckBox" Tag="sio" Click="OnCoreOptionClick" />
+          <MenuItem x:Name="HPatchItem" Header="_H: patch (hard disk)" ToggleType="CheckBox" Tag="h" Click="OnCoreOptionClick" />
+          <MenuItem x:Name="PPatchItem" Header="_P: patch (printer)" ToggleType="CheckBox" Tag="p" Click="OnCoreOptionClick" />
+          <MenuItem x:Name="RPatchItem" Header="_R: patch (TCP/IP)" ToggleType="CheckBox" Tag="r" Click="OnCoreOptionClick" />
+          <Separator />
+          <MenuItem x:Name="DisableBasicItem" Header="_Disable BASIC" ToggleType="CheckBox" Tag="basic" Click="OnCoreOptionClick" />
+          <MenuItem x:Name="CollisionsItem" Header="Disable _collisions (Alt+Q)" ToggleType="CheckBox" Tag="collisions" Click="OnCoreOptionClick" />
+        </MenuItem>
+      </MenuItem>
+      <MenuItem x:Name="OptionsMenu" Header="_Options">
+        <MenuItem x:Name="PauseDeactItem" Header="Pause when _inactive" ToggleType="CheckBox" Click="OnPauseDeactClick" />
+        <MenuItem x:Name="StopInactItem" Header="Stop when inactive" ToggleType="CheckBox" Click="OnStopInactClick" />
+        <MenuItem x:Name="ConfirmExitItem" Header="_Confirm on exit" ToggleType="CheckBox" Click="OnConfirmExitClick" />
+        <MenuItem Header="_Performance..." Click="OnPerformanceClick" />
+        <Separator />
+        <MenuItem Header="_Reset Colours" Click="OnResetColoursClick" />
+        <Separator />
+        <MenuItem x:Name="SoundStereoItem" Header="Stere_o (Alt+O)" ToggleType="CheckBox" Click="OnSoundStereoClick" InputGesture="Alt+O" />
+        <MenuItem x:Name="SoundMuteItem" Header="M_ute (Alt+U)" ToggleType="CheckBox" Click="OnSoundMuteClick" InputGesture="Alt+U" />
+        <Separator />
+        <MenuItem Header="_Display..." Click="OnDisplayDialogClick" InputGesture="Alt+G" />
+        <MenuItem Header="_Sound..." Click="OnSoundDialogClick" InputGesture="Alt+S" />
+        <MenuItem Header="_Joystick..." Click="OnJoystickDialogClick" InputGesture="Alt+J" />
+        <MenuItem Header="_Keyboard..." Click="OnKeyboardDialogClick" InputGesture="Alt+K" />
+        <MenuItem Header="_Mouse..." Click="OnMouseDialogClick" InputGesture="Alt+M" />
+        <MenuItem Header="C_heats..." Click="OnCheatsClick" />
+        <MenuItem Header="_Monitor (F8)" Click="OnMonitorClick" InputGesture="F8" />
+        <MenuItem Header="When Atari _Crashes">
+          <MenuItem x:Name="CrashAskItem" Header="_Ask" ToggleType="Radio" Click="OnCrashActionClick" Tag="0" />
+          <MenuItem x:Name="CrashMonitorItem" Header="Open _Monitor" ToggleType="Radio" Click="OnCrashActionClick" Tag="1" />
+          <MenuItem x:Name="CrashStopItem" Header="_Stop Emulator" ToggleType="Radio" Click="OnCrashActionClick" Tag="2" />
+        </MenuItem>
+        <MenuItem x:Name="FileAssocItem" Header="File _Associations..." Click="OnFileAssocClick" />
+        <MenuItem Header="Clear _all settings..." Click="OnClearSettingsClick" />
+        <Separator />
+        <MenuItem Header="_Convert">
+          <MenuItem Header="ROM/BIN to CAR..." Click="OnConvertRomToCartClick" />
+          <MenuItem Header="XFD to ATR..." Click="OnConvertXfdClick" />
+          <MenuItem Header="DCM to ATR..." Click="OnConvertDcmClick" />
+          <Separator />
+          <MenuItem Header="ATASCII to ASCII..." Click="OnConvertAtasciiClick" />
+          <MenuItem Header="ASCII to ATASCII..." Click="OnConvertAsciiClick" />
+        </MenuItem>
+      </MenuItem>
+      <MenuItem x:Name="ViewMenu" Header="_View">
+        <MenuItem x:Name="FullScreenItem" Header="_Full Screen (Alt+Enter)" ToggleType="CheckBox" Click="OnToggleFullScreenClick" />
+        <MenuItem Header="Save _Screenshot (F10)" Click="OnScreenshotClick" />
+        <MenuItem Header="_Print Screen..." Click="OnPrintScreenClick" />
+        <MenuItem x:Name="PerfTestItem" Header="Per_formance Test (video)" ToggleType="CheckBox" Click="OnPerfTestClick" />
+        <MenuItem x:Name="IndicatorsItem" Header="_Status Indicators (Alt+I)" ToggleType="CheckBox"
+                  IsChecked="True" Click="OnToggleIndicatorsClick" />
+        <Separator />
+        <MenuItem Header="_Scaling" x:Name="ScalingMenu">
+          <MenuItem x:Name="ScaleSharpItem" Header="_Sharp" ToggleType="Radio" Tag="0" Click="OnScalingClick" />
+          <MenuItem x:Name="ScaleSmoothItem" Header="_Smooth" ToggleType="Radio" Tag="1" Click="OnScalingClick" />
+          <MenuItem x:Name="ScaleScanlinesItem" Header="_Scanlines (shader)" ToggleType="Radio" Tag="2" Click="OnScalingClick" />
+          <Separator x:Name="ShaderFilesSeparator" IsVisible="False" />
+        </MenuItem>
+        <MenuItem Header="_Artifacting (Alt+A)" x:Name="ArtifactingMenu">
+          <MenuItem Header="_None" ToggleType="Radio" Tag="0" Click="OnArtifactingClick" />
+          <MenuItem Header="_Blue/Brown" ToggleType="Radio" Tag="1" Click="OnArtifactingClick" />
+          <MenuItem Header="Blue/Brown _2" ToggleType="Radio" Tag="2" Click="OnArtifactingClick" />
+          <MenuItem Header="_GTIA artifacts" ToggleType="Radio" Tag="3" Click="OnArtifactingClick" />
+          <MenuItem Header="_CTIA artifacts" ToggleType="Radio" Tag="4" Click="OnArtifactingClick" />
+        </MenuItem>
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem Header="View Emulator _Log..." Click="OnViewLogClick" />
+        <Separator />
+        <MenuItem Header="_About" Click="OnAboutClick" />
+      </MenuItem>
+    </Menu>
+
+    <!-- Toolbar: Emulator control + Atari special keys -->
+    <StackPanel x:Name="ToolbarPanel" DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10"
+                Margin="8" VerticalAlignment="Center">
+      <GroupBox Header="Emulator">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Button x:Name="StartButton" Click="OnStartClick" Content="Start" />
+          <Button x:Name="StopButton" Click="OnStopClick" Content="Stop" IsEnabled="False" />
+          <Button x:Name="ResetButton" Click="OnResetClick" Content="Reset" IsEnabled="False" />
+        </StackPanel>
+      </GroupBox>
+      <!-- Console/keyboard keys latch while checked: a momentary mouse press could
+           never be held together with Atari RESET (Option+Reset, Select+Reset). -->
+      <GroupBox Header="Atari keys">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <ToggleButton x:Name="AtariHelpButton" Content="Help" Tag="help"
+                        Click="OnAtariKeyToggle"
+                        ToolTip.Tip="Help key (XL/XE), held while selected" />
+          <ToggleButton x:Name="AtariStartButton" Content="Start" Tag="start"
+                        Click="OnAtariKeyToggle"
+                        ToolTip.Tip="Console START key, held while selected (F3)" />
+          <ToggleButton x:Name="AtariSelectButton" Content="Select" Tag="select"
+                        Click="OnAtariKeyToggle"
+                        ToolTip.Tip="Console SELECT key, held while selected (F2)" />
+          <ToggleButton x:Name="AtariOptionButton" Content="Option" Tag="option"
+                        Click="OnAtariKeyToggle"
+                        ToolTip.Tip="Console OPTION key, held while selected (F1)" />
+          <Button x:Name="AtariResetButton" Click="OnAtariResetClick" Content="Reset"
+                  ToolTip.Tip="Atari keyboard RESET key (warm reset, RAM kept). Hold Option or Select first for no-DOS / disk boot." />
+        </StackPanel>
+      </GroupBox>
+    </StackPanel>
+
+    <!-- Status bar: status indicators on the left, replacing the old StatusTray
+         panels (MS_SHOW_INDICATORS).
+         shortcut: PAUSED/SIO/REC LEDs need shim backends. -->
+    <Border DockPanel.Dock="Bottom" Padding="8,4"
+            BorderBrush="#33FFFFFF" BorderThickness="0,1,0,0">
+      <DockPanel>
+        <StackPanel x:Name="StatusIndicators" DockPanel.Dock="Left" IsVisible="True"
+                    Orientation="Horizontal" Spacing="10" Margin="0,0,14,0">
+          <StackPanel Orientation="Horizontal" Spacing="4">
+            <Ellipse x:Name="RunLed" Width="10" Height="10" Fill="#555555" VerticalAlignment="Center" />
+            <TextBlock x:Name="RunStateText" Text="STOP" FontSize="11" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock x:Name="FpsText" Text="" FontSize="11" VerticalAlignment="Center" />
+          <TextBlock x:Name="DriveActivityText" Text="" FontSize="11" Foreground="#E05050"
+                     VerticalAlignment="Center" MinWidth="48" />
+          <TextBlock x:Name="SectorCountText" Text="" FontSize="11" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock x:Name="StatusText" VerticalAlignment="Center" Text="Not started" />
+      </DockPanel>
+    </Border>
+
+    <Border Background="Black" Padding="4">
+      <Panel>
+        <!-- GPU shader path (Scanlines); sits behind the Image which stays the
+             pointer target (Opacity 0 keeps hit-testing, unlike IsVisible). -->
+        <emulator:ScreenShader x:Name="ScreenShader"
+                      PointerPressed="OnScreenPointerPressed"
+                      PointerReleased="OnScreenPointerReleased"
+                      PointerMoved="OnScreenPointerMoved" />
+        <Image x:Name="ScreenImage"
+               Stretch="Uniform"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center"
+               PointerPressed="OnScreenPointerPressed"
+               PointerReleased="OnScreenPointerReleased"
+               PointerMoved="OnScreenPointerMoved" />
+        <!-- Performance test: opaque test pattern + live fps. -->
+        <Border x:Name="PerfTestOverlay" IsVisible="False" Background="Black">
+          <Panel>
+            <Image x:Name="PerfTestImage" Stretch="Uniform" />
+            <TextBlock x:Name="PerfTestFps" Foreground="White" FontSize="20" FontFamily="Consolas"
+                       HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" />
+          </Panel>
+        </Border>
+      </Panel>
+    </Border>
+  </DockPanel>
+</Window>

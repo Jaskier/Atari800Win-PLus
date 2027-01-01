@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.LogWindow"
+        Width="720" Height="460" WindowStartupLocation="CenterOwner"
+        CanResize="True" Title="Emulator Log">
+  <DockPanel Margin="10">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
+                HorizontalAlignment="Right" Spacing="8" Margin="0,10,0,0">
+      <Button Name="RefreshBtn" Content="_Refresh" Click="OnRefreshClick" MinWidth="80"/>
+      <Button Name="SaveBtn" Content="Save _As..." Click="OnSaveClick" MinWidth="90"/>
+      <Button Name="CloseBtn" Content="Close" Click="OnCloseClick" MinWidth="80" IsCancel="True"/>
+    </StackPanel>
+    <TextBox Name="LogText" IsReadOnly="True" AcceptsReturn="True"
+             FontFamily="Consolas" FontSize="12"
+             TextWrapping="NoWrap"/>
+  </DockPanel>
+</Window>

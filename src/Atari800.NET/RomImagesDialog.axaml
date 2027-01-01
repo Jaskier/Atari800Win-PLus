@@ -1,0 +1,43 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Atari800.NET.RomImagesDialog"
+        Title="ROM images"
+        Width="640" Height="330"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False">
+  <StackPanel Margin="16" Spacing="8">
+    <TextBlock Text="OS ROM / BASIC image paths" FontWeight="Bold" FontSize="14" />
+    <Grid ColumnDefinitions="170,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+      <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Atari OS A (400/800)" />
+      <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,2">
+        <TextBox x:Name="OsaPath" />
+        <Button Grid.Column="1" Content="Browse..." Click="OnBrowseClick" Tag="0" Margin="6,0,0,0" />
+      </Grid>
+      <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="Atari OS B (800)" />
+      <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,2">
+        <TextBox x:Name="OsbPath" />
+        <Button Grid.Column="1" Content="Browse..." Click="OnBrowseClick" Tag="1" Margin="6,0,0,0" />
+      </Grid>
+      <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="Atari XL/XE OS" />
+      <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,2">
+        <TextBox x:Name="XlxePath" />
+        <Button Grid.Column="1" Content="Browse..." Click="OnBrowseClick" Tag="2" Margin="6,0,0,0" />
+      </Grid>
+      <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Text="Atari 5200 OS" />
+      <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,2">
+        <TextBox x:Name="P5200Path" />
+        <Button Grid.Column="1" Content="Browse..." Click="OnBrowseClick" Tag="3" Margin="6,0,0,0" />
+      </Grid>
+      <TextBlock Grid.Row="4" Grid.Column="0" VerticalAlignment="Center" Text="Atari BASIC" />
+      <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="*,Auto" Margin="0,2">
+        <TextBox x:Name="BasicPath" />
+        <Button Grid.Column="1" Content="Browse..." Click="OnBrowseClick" Tag="4" Margin="6,0,0,0" />
+      </Grid>
+    </Grid>
+    <TextBlock Foreground="Gray" FontSize="11" TextWrapping="Wrap"
+               Text="Closing saves the paths to the core; they take effect on the next reset (Emulation → Reset). An empty field clears the slot. XL/XE OS and BASIC default to atarixl.rom and ataribas.rom from the ROM folder." />
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button Content="Close" Click="OnCloseClick" />
+    </StackPanel>
+  </StackPanel>
+</Window>

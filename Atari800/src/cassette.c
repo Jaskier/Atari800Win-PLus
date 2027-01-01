@@ -205,7 +205,7 @@ int CASSETTE_CheckFile(const char *filename, FILE **fp, char *description, int *
 			length = header.length_lo + (header.length_hi << 8);
 			/* skip possibly present data block */
 			fseek(f, length, SEEK_CUR);
-		} while (blocks < MAX_BLOCKS);
+		} while (blocks < MAX_BLOCKS - 1);
 	}
 	else {
 		/* raw file */
@@ -339,6 +339,11 @@ static int ReadRecord_SIO(void)
 			   a byte is encoded into 10 bits */
 			filegaptimes += length * 10 * 1000 / cassette_baudblock[cassette_current_block];
 
+			if (length > (int) sizeof(CASSETTE_buffer)) {
+				Log_print("Cassette block too large: %d bytes.\n", length);
+				length = -1;
+				break;
+			}
 			if (fread(&CASSETTE_buffer[0], 1, length, cassette_file) < length) {
 				Log_print("Error reading cassette file.\n");
 			}
@@ -500,6 +505,11 @@ static int ReadRecord_POKEY(void)
 				+ 10 * 1000 / cassette_baudblock[
 				cassette_current_block]);
 			/* read block into buffer */
+			if (length > (int) sizeof(CASSETTE_buffer)) {
+				Log_print("Cassette block too large: %d bytes.\n", length);
+				cassette_nextirqevent = -1;
+				return -1;
+			}
 			if (fread(&CASSETTE_buffer[0], 1, length, cassette_file) < length) {
 				Log_print("Error reading cassette file.\n");
 			}
@@ -668,6 +678,12 @@ int CASSETTE_GetInputIRQDelay(void)
 int CASSETTE_IsSaveFile(void)
 {
 	return cassette_savefile;
+}
+
+/* return motor state (1 = motor running, driven by the emulated computer) */
+int CASSETTE_GetMotor(void)
+{
+	return cassette_motor;
 }
 
 /* put a byte into the cas file */

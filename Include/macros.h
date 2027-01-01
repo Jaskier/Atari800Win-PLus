@@ -10,7 +10,9 @@ File    : macros.h
 #ifndef __MACROS_H__
 #define __MACROS_H__
 
+#ifdef _WIN32
 #include <process.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -111,7 +113,9 @@ extern "C" {
 #define _RdOnlyEdit(edit, ro)                       \
 	(((CEdit*)GetDlgItem(edit))->SetReadOnly(ro))
 
-/* Create thread wrapper */
+/* Create thread wrapper (Windows/MSVC only) */
+
+#ifdef _WIN32
 
 typedef unsigned (__stdcall *PTHREAD_START)(void *);
 
@@ -124,6 +128,8 @@ typedef unsigned (__stdcall *PTHREAD_START)(void *);
 			(void *)(pvParam),						\
 			(unsigned)(fdwCreate),					\
 			(unsigned *)(pdwThreadID)))
+
+#endif
 
 /* Misc helpers */
 
