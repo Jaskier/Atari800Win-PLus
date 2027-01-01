@@ -969,19 +969,20 @@ void a800_cart_set_type(int type)
 void a800_cart_remove(void)      { CARTRIDGE_Remove(); }
 
 /* ---- save / load state ------------------------------------------------ */
-/* mode "" = full state. verbose=1 also stores the ROMs/BASIC into the file
-   (SaveStateVerbose in the core — needed with patched ROMs). Both return the
-   core's TRUE(1)/FALSE(0). Load re-initialises the machine from the image. */
+/* mode = fopen mode string (statesav.c GZOPEN), NOT an extension: ""
+   tripped the MSVC invalid-parameter handler and killed the process.
+   Verbose=1 also stores the ROMs into the file (needed with patched ROMs).
+   Both return the core's TRUE(1)/FALSE(0). Load re-initialises the machine. */
 int a800_save_state(const char *path, int verbose)
 {
     if (path == NULL || path[0] == '\0' || !g_started) return 0;
-    return StateSav_SaveAtariState(path, "", verbose ? 1 : 0);
+    return StateSav_SaveAtariState(path, "wb", verbose ? 1 : 0);
 }
 
 int a800_load_state(const char *path)
 {
     if (path == NULL || path[0] == '\0') return 0;
-    return StateSav_ReadAtariState(path, "");
+    return StateSav_ReadAtariState(path, "rb");
 }
 
 /* ---- palette / colours ------------------------------------------------ */
